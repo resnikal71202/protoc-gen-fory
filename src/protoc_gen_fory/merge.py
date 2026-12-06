@@ -15,7 +15,8 @@ Line numbers of the n-th file are shifted by ``n * LINE_STRIDE`` so that error
 messages can be mapped back to the original file and line
 (:meth:`PackageMerge.map_locations`).
 
-JavaScript names its output after the file and is left alone.
+JavaScript names its output after the file and is not merged; its files keep the
+proto file's directory (see :mod:`protoc_gen_fory.generate`).
 """
 
 from __future__ import annotations

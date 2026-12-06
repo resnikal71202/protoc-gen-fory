@@ -8,6 +8,21 @@ The version in `pyproject.toml` must have a section here (CI checks it).
 Every push to `main` releases that version, so the section needs a date
 instead of `Unreleased` by then; it becomes the GitHub release notes.
 
+## [0.1.0a4] - 2026-12-06
+
+### Changed
+
+- **Breaking for `lang=javascript`:** output keeps the proto file's directory:
+  `acme/orders/v1/order.proto` generates `acme/orders/v1/order.ts` instead of
+  `order.ts`. Imports between generated files are relative to that
+  (`./order_line`, `../../common/money`). Adjust the paths you import from.
+
+### Fixed
+
+- `lang=javascript`: several major versions with the same file names
+  (`v1/order.proto`, `v2/order.proto`) generate in one run instead of failing
+  with "JavaScript output path collision".
+
 ## [0.1.0a3] - 2026-12-06
 
 ### Added
