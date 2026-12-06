@@ -115,19 +115,8 @@ class TestThroughBuf:
             "demo/status/demo_status.go",
         ]
 
-    def test_same_package_in_two_files_warns(self, tmp_path: Path) -> None:
-        fixture = _write(
-            tmp_path / "fx",
-            {
-                "p/a.proto": 'syntax = "proto3";\npackage p;\nmessage A { int32 x = 1; }\n',
-                "p/b.proto": 'syntax = "proto3";\npackage p;\nmessage B { int32 y = 1; }\n',
-            },
-        )
-        proc = helpers.run_buf(fixture, "python", tmp_path / "w", check=False)
-        assert proc.returncode == 0, proc.stderr
-        assert "p.py is generated from both p/a.proto and p/b.proto" in proc.stderr
-
-    def test_same_package_in_two_files_fails_for_rust_like_foryc(self, tmp_path: Path) -> None:
+    def test_same_package_in_two_files_is_generated_together(self, tmp_path: Path) -> None:
+        """foryc overwrites p.py (Rust: path collision); the plugin merges the files."""
         fixture = _write(
             tmp_path / "fx",
             {
@@ -137,9 +126,12 @@ class TestThroughBuf:
         )
         code, _ = helpers.run_foryc(fixture, "rust", tmp_path / "foryc", check=False)
         assert code != 0
-        proc = helpers.run_buf(fixture, "rust", tmp_path / "w", check=False)
-        assert proc.returncode != 0
-        assert "Rust output path collision" in proc.stderr
+        for lang in ("python", "rust"):
+            proc = helpers.run_buf(fixture, lang, tmp_path / lang, check=False)
+            assert proc.returncode == 0, proc.stderr
+            assert "generated from both" not in proc.stderr
+        module = (tmp_path / "python" / "buf-out" / "p.py").read_text()
+        assert "class A" in module and "class B" in module
 
 
 @pytest.mark.needs_buf

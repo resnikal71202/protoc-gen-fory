@@ -11,10 +11,16 @@ that code as is and only swaps out the source of the schemas:
   instead of reading the placeholder.
 * ``resolve_import_path`` is replaced too: buf import paths are relative to
   the module root, while foryc tries the importing file's directory first.
+* ``resolve_imports`` is wrapped to drop types that arrive twice through a
+  diamond import (A imports B and C, both import D). foryc 1.7.8 appends the
+  types of every import and then rejects D's types as duplicates.
 * Output is written to ``<tmp>/out`` and collected afterwards.
 
 Only files in ``file_to_generate`` produce output; their dependencies are
 marked as already generated.
+
+Files that share a package are merged into one schema first (see
+:mod:`protoc_gen_fory.merge`), because foryc names most outputs after the package.
 """
 
 from __future__ import annotations
@@ -36,6 +42,7 @@ from fory_compiler.generators.base import BaseGenerator
 from google.protobuf import descriptor_pb2
 
 from protoc_gen_fory.adapter import TypeIndex, adapt_file, is_adapted, select_files
+from protoc_gen_fory.merge import MergeError, merge_packages
 from protoc_gen_fory.params import Params
 
 
@@ -53,7 +60,19 @@ def _patched_fory(resolver: Any, src: Path, writers: dict[Path, str]) -> Iterato
         candidate = (src / import_stmt).resolve()
         return candidate if candidate.exists() else None
 
-    replacements = {"parse_idl_file": resolver, "resolve_import_path": resolve_import_path}
+    original_resolve_imports = fory_cli.resolve_imports
+
+    def resolve_imports(*args: Any, **kwargs: Any) -> Any:
+        schema = original_resolve_imports(*args, **kwargs)
+        for attr in ("enums", "messages", "unions"):
+            setattr(schema, attr, _unique_types(getattr(schema, attr)))
+        return schema
+
+    replacements = {
+        "parse_idl_file": resolver,
+        "resolve_import_path": resolve_import_path,
+        "resolve_imports": resolve_imports,
+    }
     patched: list[tuple[Any, str, Any]] = []
     for name, module in list(sys.modules.items()):
         if not (name == "fory_compiler" or name.startswith("fory_compiler.")):
@@ -90,6 +109,29 @@ def _patched_fory(resolver: Any, src: Path, writers: dict[Path, str]) -> Iterato
             setattr(owner, attr, original)
 
 
+def _unique_types(types: list[Any]) -> list[Any]:
+    """Keep the first of several copies of the same declaration (same name and position).
+
+    Two different declarations with one name keep different positions, so foryc
+    still reports those as duplicates.
+    """
+    seen: set[tuple[Any, ...]] = set()
+    unique = []
+    for type_def in types:
+        loc = getattr(type_def, "location", None)
+        key = (
+            type_def.name,
+            getattr(loc, "file", None),
+            getattr(loc, "line", None),
+            getattr(loc, "column", None),
+        )
+        if loc is not None and key in seen:
+            continue
+        seen.add(key)
+        unique.append(type_def)
+    return unique
+
+
 def generate(
     proto_files: Sequence[descriptor_pb2.FileDescriptorProto],
     files_to_generate: Sequence[str],
@@ -105,12 +147,19 @@ def generate(
         out = tmp_root / "out"
         out.mkdir()
 
-        asts: dict[Path, ProtoSchema] = {}
+        by_name: dict[str, ProtoSchema] = {}
         for fd in adapted_files:
             path = src / fd.name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("")
-            asts[path] = adapt_file(fd, index, str(path))
+            by_name[fd.name] = adapt_file(fd, index, str(path))
+        try:
+            merge = merge_packages(by_name, params.lang)
+        except MergeError as exc:
+            raise GenerationError(str(exc)) from exc
+        asts: dict[Path, ProtoSchema] = {
+            src / name: schema for name, schema in merge.schemas.items()
+        }
 
         go_mod = out / "go.mod"
         if params.go_module:
@@ -127,7 +176,11 @@ def generate(
                 print(f"Warning: {warning}", file=sys.stderr)
             return schema
 
-        targets = [src / name for name in files_to_generate if is_adapted(name)]
+        targets = list(
+            dict.fromkeys(
+                src / merge.target(name) for name in files_to_generate if is_adapted(name)
+            )
+        )
         already_generated = set(asts) - set(targets)
 
         log = io.StringIO()
@@ -162,7 +215,9 @@ def generate(
                 if not ok:
                     break
 
-        messages = log.getvalue().replace(f"{src}/", "").replace(f"{tmp_root}/", "")
+        messages = merge.map_locations(
+            log.getvalue().replace(f"{src}/", "").replace(f"{tmp_root}/", "")
+        )
         if not ok:
             errors = [
                 line

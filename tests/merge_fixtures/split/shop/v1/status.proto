@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package shop.v1;
+
+import "fory/options.proto";
+
+option (fory.file).evolving = true;
+
+enum Status {
+  option (fory.enum).id = 10;
+  STATUS_UNSPECIFIED = 0;
+  STATUS_OPEN = 1;
+  STATUS_DONE = 2;
+}
