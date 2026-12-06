@@ -1,0 +1,3 @@
+# scripts/ci/compile.sh dart copies tests/e2e/out/dart here.
+/lib/demo/
+.dart_tool/

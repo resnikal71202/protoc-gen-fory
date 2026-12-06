@@ -2,7 +2,7 @@
 # Compile test (WP6): generate Fory code for one language with buf + protoc-gen-fory
 # and check it with that language's toolchain against the Fory runtime.
 #
-#   scripts/ci/compile.sh <rust|java|go|python|javascript>
+#   scripts/ci/compile.sh <rust|java|go|python|javascript|dart>
 #
 # Each language has a small project in tests/e2e/<lang>/ (see .github/CI.md).
 set -euo pipefail
@@ -41,6 +41,19 @@ case "$lang" in
     cd "$e2e/javascript"
     npm ci
     npx tsc --noEmit
+    ;;
+  dart)
+    # Fory's Dart builder writes the *.fory.dart parts; the test is a self roundtrip.
+    # Generated code uses @internal helpers of package:fory (analyzer warnings
+    # from upstream output), so only errors fail the build.
+    rm -rf "$e2e/dart/lib/demo"
+    mkdir -p "$e2e/dart/lib"
+    cp -R "$e2e/out/dart/demo" "$e2e/dart/lib/"
+    cd "$e2e/dart"
+    dart pub get
+    dart run build_runner build
+    dart analyze --no-fatal-warnings
+    dart test
     ;;
   *)
     echo "unknown language: $lang" >&2

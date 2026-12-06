@@ -1,7 +1,7 @@
 name: Setup protoc-gen-fory toolchain
 description: >
   Installs uv, Python, buf and the project venv, plus the toolchains for the
-  requested target languages (rust, java, go, python, javascript).
+  requested target languages (rust, java, go, python, javascript, dart).
 
 inputs:
   languages:
@@ -54,6 +54,12 @@ runs:
       uses: actions/setup-node@v7
       with:
         node-version: lts/*
+
+    - name: Install Dart
+      if: contains(format(',{0},', inputs.languages), ',dart,')
+      uses: dart-lang/setup-dart@v1
+      with:
+        sdk: stable
 
     - name: Sync project venv (uv.lock must be current)
       shell: bash

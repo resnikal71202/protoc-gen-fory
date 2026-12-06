@@ -49,7 +49,7 @@ existing files.
 ## What the tests cover
 
 - `tests/test_golden.py`: for every fixture in `tests/fixtures/` and each of the
-  5 languages, `buf generate` with the plugin is byte-identical to `foryc` on the
+  6 languages, `buf generate` with the plugin is byte-identical to `foryc` on the
   same files. The foryc input is derived from the fixture with
   `helpers.to_foryc_syntax` (old option syntax, no package prefixes).
 - `tests/test_adapter.py`: the AST from the adapter equals the AST from foryc's
