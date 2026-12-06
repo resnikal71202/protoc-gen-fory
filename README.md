@@ -19,7 +19,7 @@ to `foryc` on the same schema for all supported languages.
 
 | | |
 |---|---|
-| Languages | Java, Python, Go, Rust, JavaScript/TypeScript |
+| Languages | Java, Python, Go, Rust, JavaScript/TypeScript, Dart |
 | Input | proto3 (no proto2, no editions) |
 | fory-compiler | 1.7.8 (exact pin) |
 | Python | ≥ 3.10 |
@@ -41,7 +41,7 @@ With Poetry:
 poetry add --group dev --allow-prereleases protoc-gen-fory
 ```
 
-The current releases are pre-releases (`0.1.0a2`): the option syntax may still change.
+The current releases are pre-releases (`0.1.0a3`): the option syntax may still change.
 
 `uv run` / `poetry run` put the venv's `bin/` on `PATH`, so buf finds
 `local: protoc-gen-fory` without a path.
@@ -88,9 +88,10 @@ uv run buf generate
 
 | Parameter | Values | |
 |---|---|---|
-| `lang` | `java`, `python`, `go`, `rust`, `javascript` | required |
+| `lang` | `java`, `python`, `go`, `rust`, `javascript`, `dart` | required |
 | `go_module` | Go module path of `out` | like a `go.mod` in foryc's `--go_out`: strips the module prefix from `go_package` paths |
 | `go_nested_type_style` | `underscore` (default), `camelcase` | same as `foryc --go_nested_type_style` |
+| `require_evolving` | `true`, `false` (default) | fail if a generated message is not evolving (see below) |
 
 Use `strategy: all`: one request across all files gives the same output as one
 `foryc` run. (`strategy: directory` works too, as long as each package lives in
@@ -138,6 +139,54 @@ uv run protoc-gen-fory-migrate --check proto/**/*.proto  # CI: exit 1 if needed
 The tool maps `(fory).x` to `(fory.file|message|field|enum).x` by position and
 adds the import. Comments and strings are left alone.
 
+## Several major versions side by side
+
+A common layout keeps each major version in its own package (`acme.orders.v1`,
+`acme.orders.v2`) with the same message names. foryc keeps them apart:
+
+| Message has | Registered as |
+|---|---|
+| `(fory.message).id = N` | number `N`; you own the ranges (e.g. v1 = 100–199, v2 = 200–299) |
+| no `id` (default) | auto id, a hash of `<package>.<Name>`: differs per package, same in every language |
+| no `id`, `option (fory.file).enable_auto_type_id = false;` | by name, namespace = proto package (`acme.orders.v1` / `Order`) |
+
+Every language gets one Fory instance per package, with all of the package's types
+registered and compatible mode on (Java `<Package>ForyModule`, Python `_get_fory()`,
+Dart `<Package>ForyModule.getFory()`, …). The generated `toBytes`/`fromBytes`
+(`to_bytes`/`from_bytes`) use it, so v1 and v2 never share an instance.
+
+Compatible mode only lets old readers skip new fields of **evolving** messages.
+`evolving` is on by default; `option (fory.file).evolving = false` or
+`(fory.message).evolving = false` turns it off. With `require_evolving=true` the
+plugin rejects such messages (with file:line:column), so "a new field is a minor
+change" holds for the whole schema:
+
+```yaml
+opt: [lang=java, require_evolving=true]
+```
+
+## Dart
+
+`lang=dart` writes one library per package (`<package path>/<last segment>.dart`)
+with `@ForyStruct` classes. Fory's Dart builder generates the `part` files:
+
+```yaml
+# pubspec.yaml
+dependencies:
+  fory: 1.7.8          # same release as fory-compiler
+dev_dependencies:
+  build_runner: ^2.4.0
+```
+
+```bash
+dart run build_runner build
+```
+
+`package:fory` needs Dart ≥ 3.7. The generated code calls helpers that
+`package:fory` marks `@internal`, so `dart analyze` reports
+`invalid_use_of_internal_member` warnings in it. Exclude the generated
+directory in `analysis_options.yaml` or run `dart analyze --no-fatal-warnings`.
+
 ## Things to know
 
 - **Type references follow foryc's rules.** foryc resolves types without packages:
@@ -146,9 +195,9 @@ adds the import. Comments and strings are left alone.
   - the same top-level type name in two imported packages;
   - a reference to a top-level type that is shadowed by a nested type of the same name.
 - **Several `.proto` files per package work** (e.g. one message per file). foryc
-  names the Python module, the Rust module, the Go file and Java's
+  names the Python module, the Rust module, the Go file, the Dart library and Java's
   `<Package>ForyModule` after the *package*, so with several files each one
-  overwrites the previous (Rust: path collision). For Java, Python, Go and Rust the
+  overwrites the previous (Rust: path collision). For Java, Python, Go, Rust and Dart the
   plugin therefore merges the files of a package before generating: the output is
   byte-identical to foryc on one hand-joined file. Error positions still point to
   the original file and line. The files of one package must set the same file
@@ -181,6 +230,7 @@ uv run pytest             # unit, adapter, golden tests (needs buf on PATH)
 uv run mypy
 buf generate              # after changing proto/fory/options.proto
 scripts/ci/compile.sh python && scripts/ci/roundtrip.sh python python
+scripts/ci/compile.sh dart  # needs the Dart SDK (≥ 3.7)
 ```
 
 Layout:

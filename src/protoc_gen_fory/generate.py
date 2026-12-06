@@ -36,7 +36,7 @@ from typing import Any
 
 import fory_compiler
 import fory_compiler.cli as fory_cli
-from fory_compiler.frontend.proto.ast import ProtoSchema
+from fory_compiler.frontend.proto.ast import ProtoMessage, ProtoSchema
 from fory_compiler.frontend.proto.translator import ProtoTranslator
 from fory_compiler.generators.base import BaseGenerator
 from google.protobuf import descriptor_pb2
@@ -153,6 +153,19 @@ def generate(
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("")
             by_name[fd.name] = adapt_file(fd, index, str(path))
+        if params.require_evolving:
+            problems = [
+                problem
+                for name in files_to_generate
+                if name in by_name
+                for problem in not_evolving(name, by_name[name])
+            ]
+            if problems:
+                raise GenerationError(
+                    "\n".join(problems)
+                    + "\nrequire_evolving=true: every message must be evolving "
+                    "(Fory compatible mode), otherwise adding a field breaks old readers."
+                )
         try:
             merge = merge_packages(by_name, params.lang)
         except MergeError as exc:
@@ -234,6 +247,31 @@ def generate(
             if path.is_file() and path != go_mod:
                 files.append((path.relative_to(out).as_posix(), path.read_text()))
         return files
+
+
+def not_evolving(name: str, schema: ProtoSchema) -> list[str]:
+    """``file:line:column`` errors for messages that turn evolving off.
+
+    Same rule as foryc's generators: the message option wins, then the file
+    option, and evolving is the default.
+    """
+    file_default = schema.options.get("fory.evolving", True)
+    problems: list[str] = []
+
+    def visit(message: ProtoMessage, prefix: str) -> None:
+        full_name = f"{prefix}{message.name}"
+        if not bool(message.options.get("fory.evolving", file_default)):
+            source = "message" if "fory.evolving" in message.options else "file"
+            problems.append(
+                f"{name}:{message.line}:{message.column}: message {full_name} is not evolving "
+                f"(evolving = false set by {source} option)"
+            )
+        for nested in message.nested_messages:
+            visit(nested, f"{full_name}.")
+
+    for message in schema.messages:
+        visit(message, "")
+    return problems
 
 
 def fory_compiler_version() -> str:

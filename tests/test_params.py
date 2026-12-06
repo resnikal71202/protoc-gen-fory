@@ -17,6 +17,15 @@ def test_go_parameters() -> None:
     )
 
 
+def test_dart_is_supported() -> None:
+    assert parse_params("lang=dart") == Params(lang="dart")
+
+
+@pytest.mark.parametrize(("value", "expected"), [("true", True), ("TRUE", True), ("false", False)])
+def test_require_evolving(value: str, expected: bool) -> None:
+    assert parse_params(f"lang=java,require_evolving={value}").require_evolving is expected
+
+
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
@@ -28,6 +37,7 @@ def test_go_parameters() -> None:
         ("lang=java,foo=1", "unknown parameter(s): foo"),
         ("lang=java,go_module=x", "require lang=go"),
         ("lang=go,go_nested_type_style=snake", "go_nested_type_style must be one of"),
+        ("lang=java,require_evolving=yes", "require_evolving must be true or false"),
     ],
 )
 def test_errors(raw: str, message: str) -> None:

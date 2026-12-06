@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # Languages with golden, compile and roundtrip coverage in v1.
-SUPPORTED_LANGUAGES = ("java", "python", "go", "rust", "javascript")
+SUPPORTED_LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart")
 
 _GO_NESTED_TYPE_STYLES = ("underscore", "camelcase")
 
@@ -25,6 +25,8 @@ class Params:
     go_module: str | None = None
     # Go: same as `foryc --go_nested_type_style`.
     go_nested_type_style: str | None = None
+    # Fail if a generated message is not evolving (Fory compatible mode).
+    require_evolving: bool = False
 
 
 def parse_params(raw: str) -> Params:
@@ -41,7 +43,7 @@ def parse_params(raw: str) -> Params:
             raise ParameterError(f"parameter {key!r} given more than once")
         values[key] = value.strip()
 
-    known = {"lang", "go_module", "go_nested_type_style"}
+    known = {"lang", "go_module", "go_nested_type_style", "require_evolving"}
     unknown = sorted(set(values) - known)
     if unknown:
         raise ParameterError(
@@ -70,4 +72,18 @@ def parse_params(raw: str) -> Params:
             f"go_nested_type_style must be one of {', '.join(_GO_NESTED_TYPE_STYLES)}"
         )
 
-    return Params(lang=lang, go_module=go_module, go_nested_type_style=go_style)
+    require_evolving = _parse_bool("require_evolving", values.get("require_evolving", "false"))
+
+    return Params(
+        lang=lang,
+        go_module=go_module,
+        go_nested_type_style=go_style,
+        require_evolving=require_evolving,
+    )
+
+
+def _parse_bool(key: str, value: str) -> bool:
+    lowered = value.lower()
+    if lowered in ("true", "false"):
+        return lowered == "true"
+    raise ParameterError(f"{key} must be true or false, got {value!r}")

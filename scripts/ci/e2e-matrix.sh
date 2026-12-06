@@ -4,6 +4,8 @@
 #   scripts/ci/e2e-matrix.sh [pr|full]
 #
 # langs:  languages that have an e2e project in tests/e2e/<lang>/
+#         (dart has no cross-language runner yet: its compile job runs a
+#         self roundtrip with `dart test`, so it gets no roundtrip pairs)
 # pairs:  roundtrip (writer, reader) pairs
 #         pr:   each language against Java in both directions (+ java->java);
 #               self-roundtrip only, while there is no Java project yet
@@ -14,16 +16,19 @@ mode="${1:-pr}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 langs=()
-for lang in rust java go python javascript; do
-  [[ -d "$root/tests/e2e/$lang" ]] && langs+=("$lang")
+rt_langs=()
+for lang in rust java go python javascript dart; do
+  [[ -d "$root/tests/e2e/$lang" ]] || continue
+  langs+=("$lang")
+  [[ "$lang" == dart ]] || rt_langs+=("$lang")
 done
 
 has_java=false
 for lang in "${langs[@]}"; do [[ "$lang" == java ]] && has_java=true; done
 
 pairs=()
-for w in "${langs[@]}"; do
-  for r in "${langs[@]}"; do
+for w in "${rt_langs[@]}"; do
+  for r in "${rt_langs[@]}"; do
     case "$mode" in
       full) pairs+=("$w:$r") ;;
       pr)

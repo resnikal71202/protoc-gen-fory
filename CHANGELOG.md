@@ -8,6 +8,21 @@ The version in `pyproject.toml` must have a section here (CI checks it).
 Every push to `main` releases that version, so the section needs a date
 instead of `Unreleased` by then; it becomes the GitHub release notes.
 
+## [0.1.0a3] - 2026-12-06
+
+### Added
+
+- `lang=dart`: passes through fory-compiler's Dart generator. Files of one
+  package are merged like for Java, Python, Go and Rust (the Dart library is
+  named after the package). Golden tests (byte-identical to foryc) and an e2e
+  project that compiles the output with `package:fory` 1.7.8 and runs a roundtrip.
+- `require_evolving=true`: fails generation if a message is not evolving (file or
+  message option `evolving = false`), reported with file:line:column.
+- Tests and README section for several major versions side by side
+  (`acme.orders.v1.Order` next to `acme.orders.v2.Order`): auto type ids differ
+  per package, and with `enable_auto_type_id = false` types register by name
+  with the proto package as namespace.
+
 ## [0.1.0a2] - 2026-12-06
 
 ### Added
