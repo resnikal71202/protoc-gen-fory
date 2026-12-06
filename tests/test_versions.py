@@ -1,7 +1,7 @@
 """Several major versions of one domain side by side (G1, G2).
 
 ``orders.v1.Order`` and ``orders.v2.Order`` share a name. foryc keeps them apart
-without plugin changes:
+without plugin changes (only JavaScript needs the plugin's directory layout):
 
 * explicit ``(fory.message).id``: registered by number (the schema owns the ranges);
 * no id: the auto id is a hash of ``<package>.<Name>``, so it differs per package;
@@ -56,7 +56,7 @@ def _registrations(tree: dict[str, str]) -> list[str]:
     return lines
 
 
-@pytest.mark.parametrize("lang", ["java", "python", "dart"])
+@pytest.mark.parametrize("lang", ["java", "python", "dart", "javascript"])
 def test_auto_ids_differ_per_package(tmp_path: Path, lang: str) -> None:
     tree = helpers.run_buf(_versions(tmp_path / "fx"), lang, tmp_path / "w")
     ids = {re.search(r"(\d{4,})", line).group(1) for line in _registrations(tree)}  # type: ignore[union-attr]
@@ -77,6 +77,40 @@ def test_name_registration_uses_the_package_as_namespace(
     fixture = _versions(tmp_path / "fx", "option (fory.file).enable_auto_type_id = false;")
     lines = "\n".join(_registrations(helpers.run_buf(fixture, lang, tmp_path / "w")))
     assert v1 in lines and v2 in lines, lines
+
+
+@pytest.mark.parametrize("strategy", ["all", "directory"])
+def test_javascript_versions_do_not_collide(tmp_path: Path, strategy: str) -> None:
+    """Same file and message names in v1 and v2, with imports inside and across packages."""
+    fixture = tmp_path / "fx"
+    files = {"common/order.proto": ("common", "", "message Money { int64 cents = 1; }")}
+    for version in ("v1", "v2"):
+        package = f"orders.{version}"
+        files[f"orders/{version}/order_line.proto"] = (
+            package,
+            'import "common/order.proto";',
+            f"message OrderLine {{ string sku_{version} = 1; common.Money price = 2; }}",
+        )
+        # Imports common/order.proto, which has the same file name.
+        files[f"orders/{version}/order.proto"] = (
+            package,
+            f'import "common/order.proto";\nimport "orders/{version}/order_line.proto";',
+            "message Order { repeated OrderLine lines = 1; common.Money total = 2; }",
+        )
+    for name, (package, imports, body) in files.items():
+        path = fixture / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'syntax = "proto3";\npackage {package};\n{imports}\n{body}\n')
+
+    tree = helpers.run_buf(fixture, "javascript", tmp_path / "w", strategy=strategy)
+
+    assert sorted(tree) == sorted(name.replace(".proto", ".ts") for name in files)
+    assert helpers.unresolved_js_imports(tree) == []
+    for version in ("v1", "v2"):
+        order = tree[f"orders/{version}/order.ts"]
+        assert "import { OrderLine } from './order_line';" in order
+        assert "import { Money } from '../../common/order';" in order
+        assert f"sku{version.upper()}" in tree[f"orders/{version}/order_line.ts"]
 
 
 def test_require_evolving_accepts_the_default(tmp_path: Path) -> None:

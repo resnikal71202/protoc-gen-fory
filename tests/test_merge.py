@@ -60,8 +60,15 @@ def test_java_module_registers_every_type(tmp_path: Path) -> None:
 
 def test_javascript_keeps_one_output_per_file(tmp_path: Path) -> None:
     tree = helpers.run_buf(SPLIT, "javascript", tmp_path)
-    stems = sorted(Path(p).stem for p in tree)
-    assert {"item", "order", "status"} <= set(stems), stems
+    assert sorted(tree) == [
+        "shop/common/money.ts",
+        "shop/report/report.ts",
+        "shop/v1/item.ts",
+        "shop/v1/order.ts",
+        "shop/v1/status.ts",
+    ]
+    assert helpers.unresolved_js_imports(tree) == []
+    assert " from './item';" in tree["shop/v1/order.ts"]
 
 
 def test_errors_point_to_the_original_file_and_line(tmp_path: Path) -> None:

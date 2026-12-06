@@ -15,7 +15,8 @@ The plugin uses Fory's own compiler (`fory-compiler`) as a library. It only
 replaces foryc's lexer and parser with an adapter that builds the same AST from
 the descriptors buf sends. Translator, validator and generators are foryc's
 unchanged code. The test suite checks that the plugin output is **byte-identical**
-to `foryc` on the same schema for all supported languages.
+to `foryc` on the same schema for all supported languages. The one exception is the
+directory layout of JavaScript (see [below](#several-major-versions-side-by-side)).
 
 | | |
 |---|---|
@@ -32,16 +33,14 @@ developer and CI generates the same code.
 With uv (recommended):
 
 ```bash
-uv add --dev --prerelease allow protoc-gen-fory
+uv add --dev protoc-gen-fory
 ```
 
 With Poetry:
 
 ```bash
-poetry add --group dev --allow-prereleases protoc-gen-fory
+poetry add --group dev protoc-gen-fory
 ```
-
-The current releases are pre-releases (`0.1.0a3`): the option syntax may still change.
 
 `uv run` / `poetry run` put the venv's `bin/` on `PATH`, so buf finds
 `local: protoc-gen-fory` without a path.
@@ -155,6 +154,16 @@ registered and compatible mode on (Java `<Package>ForyModule`, Python `_get_fory
 Dart `<Package>ForyModule.getFory()`, …). The generated `toBytes`/`fromBytes`
 (`to_bytes`/`from_bytes`) use it, so v1 and v2 never share an instance.
 
+The generated files do not collide either, so one `buf generate` run covers all
+versions. For JavaScript/TypeScript, foryc itself drops the directory and writes both
+`v1/order.proto` and `v2/order.proto` to `order.ts`. The plugin keeps the proto
+file's directory and adjusts the imports between the generated files:
+
+```
+acme/orders/v1/order.proto  ->  acme/orders/v1/order.ts
+acme/orders/v2/order.proto  ->  acme/orders/v2/order.ts
+```
+
 Compatible mode only lets old readers skip new fields of **evolving** messages.
 `evolving` is on by default; `option (fory.file).evolving = false` or
 `(fory.message).evolving = false` turns it off. With `require_evolving=true` the
@@ -201,8 +210,8 @@ directory in `analysis_options.yaml` or run `dart analyze --no-fatal-warnings`.
   plugin therefore merges the files of a package before generating: the output is
   byte-identical to foryc on one hand-joined file. Error positions still point to
   the original file and line. The files of one package must set the same file
-  options (`evolving`, `java_package`, …). JavaScript names its output after the
-  file and is generated per file as before.
+  options (`evolving`, `java_package`, …). JavaScript is generated per file, in the
+  proto file's directory.
 - **Diamond imports work.** If `a.proto` imports `b.proto` and `c.proto` and both
   import `d.proto`, foryc 1.7.8 sees `d`'s types twice and rejects them as
   duplicates. The plugin keeps one copy of each declaration.

@@ -1,4 +1,8 @@
-"""Golden test: `buf generate` with the plugin == foryc on the same schema, byte for byte."""
+"""Golden test: `buf generate` with the plugin == foryc on the same schema, byte for byte.
+
+JavaScript differs in one point: the plugin keeps the proto file's directory in
+output paths and imports. That is undone before comparing.
+"""
 
 from __future__ import annotations
 
@@ -33,6 +37,9 @@ def test_plugin_output_equals_foryc(tmp_path: Path, fixture: str, lang: str) -> 
     expected = helpers.run_foryc(helpers.FIXTURES / fixture, lang, tmp_path / "foryc")
     actual = helpers.run_buf(helpers.FIXTURES / fixture, lang, tmp_path / "buf")
     assert expected, "foryc generated nothing"
+    if lang == "javascript":
+        assert helpers.unresolved_js_imports(actual) == []
+        actual = helpers.flatten_js(actual)
     assert actual == expected, _diff(expected, actual)
 
 

@@ -14,6 +14,10 @@ that code as is and only swaps out the source of the schemas:
 * ``resolve_imports`` is wrapped to drop types that arrive twice through a
   diamond import (A imports B and C, both import D). foryc 1.7.8 appends the
   types of every import and then rejects D's types as duplicates.
+* foryc's JavaScript generator writes ``<file stem>.ts`` without a directory and
+  imports other modules as ``./<file stem>``, so ``v1/order.proto`` and
+  ``v2/order.proto`` collide. It is patched to write next to the proto path
+  (``v1/order.ts``) and to import relative to that (``../common/money``).
 * Output is written to ``<tmp>/out`` and collected afterwards.
 
 Only files in ``file_to_generate`` produce output; their dependencies are
@@ -28,6 +32,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import posixpath
 import sys
 import tempfile
 from collections.abc import Iterator, Sequence
@@ -39,6 +44,7 @@ import fory_compiler.cli as fory_cli
 from fory_compiler.frontend.proto.ast import ProtoMessage, ProtoSchema
 from fory_compiler.frontend.proto.translator import ProtoTranslator
 from fory_compiler.generators.base import BaseGenerator
+from fory_compiler.generators.javascript import JavaScriptGenerator
 from google.protobuf import descriptor_pb2
 
 from protoc_gen_fory.adapter import TypeIndex, adapt_file, is_adapted, select_files
@@ -102,11 +108,43 @@ def _patched_fory(resolver: Any, src: Path, writers: dict[Path, str]) -> Iterato
 
     patched.append((BaseGenerator, "write_files", original_write))
     setattr(BaseGenerator, "write_files", write_files)
+    for attr, replacement in _javascript_layout(src).items():
+        patched.append((JavaScriptGenerator, attr, getattr(JavaScriptGenerator, attr)))
+        setattr(JavaScriptGenerator, attr, replacement)
     try:
         yield
     finally:
         for owner, attr, original in patched:
             setattr(owner, attr, original)
+
+
+def _javascript_layout(src: Path) -> dict[str, Any]:
+    """JavaScriptGenerator methods that keep the proto file's directory."""
+    original_generate = JavaScriptGenerator.generate
+    original_generate_imports = JavaScriptGenerator.generate_imports
+
+    def directory(schema: Any) -> str:
+        return Path(schema.source_file).resolve().parent.relative_to(src).as_posix()
+
+    def generate(self: Any) -> Any:
+        files = original_generate(self)
+        for file in files:
+            file.path = posixpath.normpath(posixpath.join(directory(self.schema), file.path))
+        return files
+
+    def module_name_for_schema(self: Any, schema: Any) -> str:
+        # foryc only uses this for import specifiers, as f"./{name}".
+        target = posixpath.join(directory(schema), Path(schema.source_file).stem)
+        return posixpath.relpath(target, directory(self.schema))
+
+    def generate_imports(self: Any) -> list[str]:
+        return [line.replace(" from './../", " from '../") for line in original_generate_imports(self)]
+
+    return {
+        "generate": generate,
+        "generate_imports": generate_imports,
+        "_module_name_for_schema": module_name_for_schema,
+    }
 
 
 def _unique_types(types: list[Any]) -> list[Any]:

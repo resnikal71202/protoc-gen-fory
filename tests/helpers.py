@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import io
+import posixpath
 import re
 import shutil
 import subprocess
@@ -181,6 +182,42 @@ def run_buf(
         raise AssertionError(f"buf generate failed:\n{proc.stdout}{proc.stderr}")
     out = work / "buf-out"
     return read_tree(out) if out.exists() else {}
+
+
+# --- JavaScript --------------------------------------------------------------
+
+_JS_IMPORT = re.compile(r"^import (.+) from '(\.[^']*)';$", re.MULTILINE)
+
+
+def unresolved_js_imports(tree: dict[str, str]) -> list[str]:
+    """Relative imports whose module, or a name imported from it, is not in the tree."""
+    problems = []
+    for path, content in tree.items():
+        for names, specifier in _JS_IMPORT.findall(content):
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), specifier)) + ".ts"
+            module = tree.get(target)
+            if module is None:
+                problems.append(f"{path}: {specifier}")
+                continue
+            if names.startswith("* as "):
+                # Namespace imports are used to call the module's register function.
+                names = ", ".join(re.findall(rf"\b{re.escape(names[5:])}\.(\w+)", content))
+            for name in re.findall(r"\w+", names):
+                if not re.search(rf"^export [\w ]*\b{name}\b", module, re.MULTILINE):
+                    problems.append(f"{path}: {name} from {specifier}")
+    return problems
+
+
+def flatten_js(tree: dict[str, str]) -> dict[str, str]:
+    """Undo the plugin's directory layout: foryc's flat file names and ``./<stem>`` imports."""
+    flat = {
+        posixpath.basename(path): _JS_IMPORT.sub(
+            lambda m: f"import {m[1]} from './{posixpath.basename(m[2])}';", content
+        )
+        for path, content in tree.items()
+    }
+    assert len(flat) == len(tree), "file names collide"
+    return flat
 
 
 # --- AST comparison ----------------------------------------------------------

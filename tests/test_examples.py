@@ -34,7 +34,7 @@ def test_example_project_lints_and_generates(tmp_path: Path) -> None:
         "java/com/acme/acme/shop/v1/Cart.java",
         "java/com/acme/acme/shop/v1/Product.java",
         "java/com/acme/acme/shop/v1/V1ForyModule.java",
-        "javascript/shop.ts",
+        "javascript/acme/shop/v1/shop.ts",
         "python/acme_shop_v1.py",
         "rust/acme_shop_v1.rs",
     ]
