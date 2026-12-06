@@ -41,7 +41,7 @@ With Poetry:
 poetry add --group dev --allow-prereleases protoc-gen-fory
 ```
 
-The current releases are pre-releases (`0.1.0a1`): the option syntax may still change.
+The current releases are pre-releases (`0.1.0a2`): the option syntax may still change.
 
 `uv run` / `poetry run` put the venv's `bin/` on `PATH`, so buf finds
 `local: protoc-gen-fory` without a path.
@@ -92,8 +92,9 @@ uv run buf generate
 | `go_module` | Go module path of `out` | like a `go.mod` in foryc's `--go_out`: strips the module prefix from `go_package` paths |
 | `go_nested_type_style` | `underscore` (default), `camelcase` | same as `foryc --go_nested_type_style` |
 
-Use `strategy: all`. Rust and Python generate one file per *package*, and a single
-request across all files gives the same output as one `foryc` run.
+Use `strategy: all`: one request across all files gives the same output as one
+`foryc` run. (`strategy: directory` works too, as long as each package lives in
+one directory, which buf's `PACKAGE_DIRECTORY_MATCH` lint rule enforces.)
 
 ## Fory options
 
@@ -144,10 +145,18 @@ adds the import. Comments and strings are left alone.
   in foryc, so the plugin reports them as errors (with file:line:column):
   - the same top-level type name in two imported packages;
   - a reference to a top-level type that is shadowed by a nested type of the same name.
-- **One `.proto` per package for Python and Rust.** Their generators write one file
-  per package. foryc reports a collision for Rust and overwrites the file for Python
-  (types from the earlier file are lost). The plugin behaves the same way but warns
-  in the Python case. Java's `<Package>ForyModule.java` is affected in the same way.
+- **Several `.proto` files per package work** (e.g. one message per file). foryc
+  names the Python module, the Rust module, the Go file and Java's
+  `<Package>ForyModule` after the *package*, so with several files each one
+  overwrites the previous (Rust: path collision). For Java, Python, Go and Rust the
+  plugin therefore merges the files of a package before generating: the output is
+  byte-identical to foryc on one hand-joined file. Error positions still point to
+  the original file and line. The files of one package must set the same file
+  options (`evolving`, `java_package`, …). JavaScript names its output after the
+  file and is generated per file as before.
+- **Diamond imports work.** If `a.proto` imports `b.proto` and `c.proto` and both
+  import `d.proto`, foryc 1.7.8 sees `d`'s types twice and rejects them as
+  duplicates. The plugin keeps one copy of each declaration.
 - **Imports that only provide custom options are ignored.** That covers files that
   extend `google.protobuf.*Options` and whose types your fields don't use, such as
   protovalidate or `google/api/annotations.proto`. They may be proto2 or editions.

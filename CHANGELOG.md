@@ -8,6 +8,27 @@ The version in `pyproject.toml` must have a section here (CI checks it).
 Every push to `main` releases that version, so the section needs a date
 instead of `Unreleased` by then; it becomes the GitHub release notes.
 
+## [0.1.0a2] - 2026-12-06
+
+### Added
+
+- Several `.proto` files per package (e.g. one message per file). For Java,
+  Python, Go and Rust the files of a package are merged before generation, so the
+  per-package outputs (Python/Rust module, Go file, Java `<Package>ForyModule`)
+  contain every type. Output equals foryc on one hand-joined file. Error positions
+  are mapped back to the original file and line. JavaScript is unchanged.
+- Error if the files of one package set different file options.
+
+### Fixed
+
+- Diamond imports (two imports that share a dependency) no longer fail with
+  "Duplicate type name" (foryc 1.7.8 merges the shared file's types twice).
+
+### Changed
+
+- The warning "… is generated from both … the later one wins" now only appears
+  for files without a `package`, which are not merged.
+
 ## [0.1.0a1] - 2026-11-24
 
 First pre-release. The option syntax and the extension number (50846) are not
@@ -29,4 +50,5 @@ final yet; install with `--prerelease allow` (uv) or `--pre` (pip).
 - `protoc-gen-fory-migrate`: rewrites `(fory).x` to the new option syntax.
 - `protoc-gen-fory --options-proto` prints the options file for vendoring.
 
+[0.1.0a2]: https://github.com/resnikal71202/protoc-gen-fory/releases/tag/v0.1.0a2
 [0.1.0a1]: https://github.com/resnikal71202/protoc-gen-fory/releases/tag/v0.1.0a1

@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package shop.v1;
+
+import "fory/options.proto";
+import "shop/common/money.proto";
+
+option (fory.file).evolving = true;
+
+message Item {
+  option (fory.message).id = 11;
+  string sku = 1;
+  uint32 quantity = 2;
+  shop.common.Money price = 3;
+}

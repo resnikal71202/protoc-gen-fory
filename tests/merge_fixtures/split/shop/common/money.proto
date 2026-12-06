@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package shop.common;
+
+import "fory/options.proto";
+
+option (fory.file).evolving = true;
+
+message Money {
+  option (fory.message).id = 20;
+  sint64 cents = 1;
+  string currency = 2;
+}

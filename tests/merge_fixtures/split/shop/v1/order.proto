@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package shop.v1;
+
+import "fory/options.proto";
+import "google/protobuf/timestamp.proto";
+import "shop/v1/item.proto";
+import "shop/v1/status.proto";
+
+option (fory.file).evolving = true;
+
+message Order {
+  option (fory.message).id = 12;
+  string id = 1;
+  repeated Item items = 2;
+  Status status = 3;
+  google.protobuf.Timestamp placed_at = 4;
+  Item featured = 5 [(fory.field).ref = true];
+}

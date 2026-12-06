@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package shop.report;
+
+import "fory/options.proto";
+import "shop/v1/item.proto";
+
+option (fory.file).evolving = true;
+
+message Report {
+  option (fory.message).id = 30;
+  repeated shop.v1.Order orders = 1;
+  shop.v1.Item top_item = 2;
+}
