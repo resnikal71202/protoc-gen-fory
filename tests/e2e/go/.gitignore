@@ -1,0 +1,5 @@
+# scripts/ci/compile.sh go copies tests/e2e/out/go here.
+/common/
+/order/
+/status/
+/runner

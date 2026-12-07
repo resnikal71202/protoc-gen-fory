@@ -32,6 +32,7 @@ def test_split_package_equals_foryc_on_joined_file(tmp_path: Path, lang: str) ->
     assert proc.returncode == 0, proc.stderr
     assert "generated from both" not in proc.stderr
     actual = helpers.read_tree(tmp_path / "buf" / "buf-out")
+    expected, actual = helpers.comparable(lang, expected), helpers.comparable(lang, actual)
     assert actual == expected, sorted(actual)
 
 

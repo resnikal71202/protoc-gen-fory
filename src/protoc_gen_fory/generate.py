@@ -18,6 +18,16 @@ that code as is and only swaps out the source of the schemas:
   imports other modules as ``./<file stem>``, so ``v1/order.proto`` and
   ``v2/order.proto`` collide. It is patched to write next to the proto path
   (``v1/order.ts``) and to import relative to that (``../common/money``).
+* foryc's Java generator writes list elements and map values as
+  ``@Ref Order.Line``. A type annotation has to stand right before the simple
+  name (``Order.@Ref Line``), so nested types and types from other packages do
+  not compile. The generated type is corrected.
+* foryc's Go generator never writes ``ref=false``. Its runtime then tracks enum,
+  message, union, ``Any`` and ``bytes`` fields by default, and other languages
+  cannot read the result. The tag is added.
+* foryc derives the auto type id of an imported type from the importing file's
+  package. JavaScript refers to imported types by id, so the ids are set per
+  file, before the imports are merged.
 * Output is written to ``<tmp>/out`` and collected afterwards.
 
 Only files in ``file_to_generate`` produce output; their dependencies are
@@ -33,6 +43,7 @@ import contextlib
 import copy
 import io
 import posixpath
+import re
 import sys
 import tempfile
 from collections.abc import Iterator, Sequence
@@ -44,7 +55,12 @@ import fory_compiler.cli as fory_cli
 from fory_compiler.frontend.proto.ast import ProtoMessage, ProtoSchema
 from fory_compiler.frontend.proto.translator import ProtoTranslator
 from fory_compiler.generators.base import BaseGenerator
+from fory_compiler.generators.go import GoGenerator
+from fory_compiler.generators.java import JavaGenerator
 from fory_compiler.generators.javascript import JavaScriptGenerator
+from fory_compiler.ir.ast import NamedType, PrimitiveType
+from fory_compiler.ir.types import PrimitiveKind
+from fory_compiler.ir.validator import SchemaValidator
 from google.protobuf import descriptor_pb2
 
 from protoc_gen_fory.adapter import TypeIndex, adapt_file, is_adapted, select_files
@@ -111,6 +127,12 @@ def _patched_fory(resolver: Any, src: Path, writers: dict[Path, str]) -> Iterato
     for attr, replacement in _javascript_layout(src).items():
         patched.append((JavaScriptGenerator, attr, getattr(JavaScriptGenerator, attr)))
         setattr(JavaScriptGenerator, attr, replacement)
+    for owner, attr, replacement in (
+        (JavaGenerator, "generate_type", _java_generate_type()),
+        (GoGenerator, "generate_field", _go_generate_field()),
+    ):
+        patched.append((owner, attr, getattr(owner, attr)))
+        setattr(owner, attr, replacement)
     try:
         yield
     finally:
@@ -145,6 +167,42 @@ def _javascript_layout(src: Path) -> dict[str, Any]:
         "generate_imports": generate_imports,
         "_module_name_for_schema": module_name_for_schema,
     }
+
+
+_JAVA_REF_BEFORE_QUALIFIER = re.compile(
+    r"((?:@Nullable )?@Ref(?:\(enable=false\))?) ((?:\w+\.)+)(?=\w)"
+)
+
+
+def _java_generate_type() -> Any:
+    """JavaGenerator.generate_type with ``@Ref a.b.C`` corrected to ``a.b.@Ref C``."""
+    original = JavaGenerator.generate_type
+
+    def generate_type(self: Any, *args: Any, **kwargs: Any) -> str:
+        return _JAVA_REF_BEFORE_QUALIFIER.sub(r"\2\1 ", original(self, *args, **kwargs))
+
+    return generate_type
+
+
+_GO_TAG_START = re.compile(r'(`fory:"id=\d+(?:,nullable(?:=false)?)?)')
+
+
+def _go_generate_field() -> Any:
+    """GoGenerator.generate_field with ``ref=false`` on fields Go would track by default."""
+    original = GoGenerator.generate_field
+
+    def generate_field(self: Any, field: Any, *args: Any, **kwargs: Any) -> list[str]:
+        lines: list[str] = original(self, field, *args, **kwargs)
+        field_type = field.field_type
+        tracked_by_default = isinstance(field_type, NamedType) or (
+            isinstance(field_type, PrimitiveType)
+            and field_type.kind in (PrimitiveKind.ANY, PrimitiveKind.BYTES)
+        )
+        if field.ref or not tracked_by_default:
+            return lines
+        return [_GO_TAG_START.sub(r"\1,ref=false", line) for line in lines]
+
+    return generate_field
 
 
 def _unique_types(types: list[Any]) -> list[Any]:
@@ -225,6 +283,7 @@ def generate(
             schema = translator.translate()
             for warning in translator.warnings:
                 print(f"Warning: {warning}", file=sys.stderr)
+            SchemaValidator(schema)._apply_type_id_defaults()
             return schema
 
         targets = list(

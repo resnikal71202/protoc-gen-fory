@@ -4,7 +4,8 @@
 #
 #   scripts/ci/compile.sh <rust|java|go|python|javascript|dart>
 #
-# Each language has a small project in tests/e2e/<lang>/ (see .github/CI.md).
+# Each language has a small project in tests/e2e/<lang>/ (see .github/CI.md). The
+# build includes the runner that tests/e2e/test_roundtrip.py starts.
 set -euo pipefail
 
 lang="${1:?usage: compile.sh <lang>}"
@@ -17,6 +18,17 @@ if [[ ! -d "$e2e/$lang" ]]; then
 fi
 "$root/scripts/ci/generate.sh" "$lang"
 
+# Replace tests/e2e/<lang>/<dir>/<name> with the generated directory <name>.
+copy_generated() {
+  local dir="$1" name
+  shift
+  mkdir -p "$dir"
+  for name in "$@"; do
+    rm -rf "${dir:?}/$name"
+    cp -R "$e2e/out/$lang/$name" "$dir/"
+  done
+}
+
 case "$lang" in
   python)
     # Import every generated module with the pinned pyfory runtime.
@@ -26,34 +38,33 @@ case "$lang" in
     uv run --group e2e pytest "tests/e2e/python" -k "import" -v
     ;;
   rust)
-    cargo check --locked --manifest-path "$e2e/rust/Cargo.toml"
+    cargo build --locked --manifest-path "$e2e/rust/Cargo.toml"
     ;;
   java)
     cd "$e2e/java"
-    if [[ -x ./gradlew ]]; then ./gradlew build --no-daemon; else gradle build --no-daemon; fi
+    ./gradlew installDist --no-daemon
     ;;
   go)
+    copy_generated "$e2e/go" common order status
     cd "$e2e/go"
-    go build ./...
     go vet ./...
+    go build -o runner .
     ;;
   javascript)
+    copy_generated "$e2e/javascript" demo
     cd "$e2e/javascript"
     npm ci
-    npx tsc --noEmit
+    npx tsc
     ;;
   dart)
-    # Fory's Dart builder writes the *.fory.dart parts; the test is a self roundtrip.
+    # Fory's Dart builder writes the *.fory.dart parts.
     # Generated code uses @internal helpers of package:fory (analyzer warnings
     # from upstream output), so only errors fail the build.
-    rm -rf "$e2e/dart/lib/demo"
-    mkdir -p "$e2e/dart/lib"
-    cp -R "$e2e/out/dart/demo" "$e2e/dart/lib/"
+    copy_generated "$e2e/dart/lib" demo
     cd "$e2e/dart"
     dart pub get
     dart run build_runner build
     dart analyze --no-fatal-warnings
-    dart test
     ;;
   *)
     echo "unknown language: $lang" >&2

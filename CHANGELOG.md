@@ -8,6 +8,26 @@ The version in `pyproject.toml` must have a section here (CI checks it).
 Every push to `main` releases that version, so the section needs a date
 instead of `Unreleased` by then; it becomes the GitHub release notes.
 
+## [0.2.1] - 2026-12-07
+
+### Fixed
+
+Three bugs in foryc 1.7.8's output, corrected by the plugin:
+
+- **Java:** `repeated` and `map` fields whose message is nested or from another package
+  now compile (`List<Order.@Ref Line>` instead of `List<@Ref Order.Line>`).
+- **Go:** enum, message, oneof, `Any` and `bytes` fields without `ref` get `ref=false`.
+  Before, Go tracked them by default and other languages could not read the result.
+  A pointer shared between such fields is now written twice instead of as a reference.
+- **JavaScript:** a message from another package without an explicit `id` is referenced
+  by its own type id. Before, serializing failed with "uninitSerialize".
+
+### Added
+
+- CI compiles the generated Java, Go, Rust and TypeScript code and exchanges messages
+  between all six languages (against Java on every PR, all pairs nightly).
+- README: known limits between languages.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

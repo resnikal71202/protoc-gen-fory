@@ -220,6 +220,30 @@ def flatten_js(tree: dict[str, str]) -> dict[str, str]:
     return flat
 
 
+# --- corrected foryc output ----------------------------------------------------
+
+_JAVA_MISPLACED_REF = re.compile(r"(@Ref(?:\(enable=false\))?) ((?:\w+\.)+)")
+_GO_REF_FALSE = re.compile(r'(`fory:"id=\d+(?:,nullable(?:=false)?)?),ref=false')
+_JS_STRUCT_REFERENCE = re.compile(r"(__foryRuntime\$Type\.struct)\(\d+\)")
+
+
+def comparable(lang: str, tree: dict[str, str]) -> dict[str, str]:
+    """Even out the places where the plugin corrects foryc (see generate.py).
+
+    * Java: ``@Ref Order.Line`` (does not compile) -> ``Order.@Ref Line``.
+    * Go: drop ``ref=false`` from field tags.
+    * JavaScript: mask the ids in references to other types.
+    """
+    pattern, replacement = {
+        "java": (_JAVA_MISPLACED_REF, r"\2\1 "),
+        "go": (_GO_REF_FALSE, r"\1"),
+        "javascript": (_JS_STRUCT_REFERENCE, r"\1(ID)"),
+    }.get(lang, (None, ""))
+    if pattern is None:
+        return tree
+    return {path: pattern.sub(replacement, content) for path, content in tree.items()}
+
+
 # --- AST comparison ----------------------------------------------------------
 
 

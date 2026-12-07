@@ -1,0 +1,8 @@
+[package]
+name = "e2e"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+fory = "=1.7.8" # same release as the fory-compiler pin
