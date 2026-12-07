@@ -14,9 +14,11 @@ to your other plugins:
 The plugin uses Fory's own compiler (`fory-compiler`) as a library. It only
 replaces foryc's lexer and parser with an adapter that builds the same AST from
 the descriptors buf sends. Translator, validator and generators are foryc's
-unchanged code. The test suite checks that the plugin output is **byte-identical**
-to `foryc` on the same schema for all supported languages. The one exception is the
-directory layout of JavaScript (see [below](#several-major-versions-side-by-side)).
+code. The test suite checks that the plugin output is **byte-identical** to `foryc`
+on the same schema for all supported languages, except for the directory layout of
+JavaScript (see [below](#several-major-versions-side-by-side)) and three
+[corrected foryc bugs](#things-to-know). CI also compiles the generated code of every
+language and exchanges messages between them.
 
 | | |
 |---|---|
@@ -282,12 +284,30 @@ directory in `analysis_options.yaml` or run `dart analyze --no-fatal-warnings`.
 - **Diamond imports work.** If `a.proto` imports `b.proto` and `c.proto` and both
   import `d.proto`, foryc 1.7.8 sees `d`'s types twice and rejects them as
   duplicates. The plugin keeps one copy of each declaration.
+- **Corrected foryc 1.7.8 bugs:**
+  - Java: `repeated` and `map` fields with a nested message or a message from another
+    package did not compile (`List<@Ref Order.Line>` instead of `List<Order.@Ref Line>`).
+  - Go: enum, message, oneof, `Any` and `bytes` fields were reference-tracked without
+    `ref`, so other languages could not read what Go wrote. They now get `ref=false`.
+  - JavaScript: a message from another package without an explicit `id` was looked up
+    under the wrong id ("uninitSerialize").
 - **Imports that only provide custom options are ignored.** That covers files that
   extend `google.protobuf.*Options` and whose types your fields don't use, such as
   protovalidate or `google/api/annotations.proto`. They may be proto2 or editions.
 - **Not supported in v1:** services/gRPC (skipped with a warning), proto2, editions,
   `extend` blocks (ignored), groups. Well-known types: `Timestamp`, `Duration` and
   `Any` map to Fory types. Others (e.g. wrappers) are rejected by foryc as unknown types.
+- **Known limits between languages** (Fory 1.7.8 runtimes):
+  - JavaScript reads `repeated` and `map` fields with `ref = true` only from Java and
+    JavaScript, not from Go, Rust, Python or Dart.
+  - Java cannot read a message from Rust with a single message field that has
+    `ref` or `weak_ref` (`Tree parent = 1`).
+  - JavaScript writes an object that occurs twice as a reference, even in fields without
+    `ref`. Go and Rust cannot read that; use a new object each time.
+  - JavaScript writes without reference tracking if no field of the file uses `ref`, and
+    Java cannot read it. Set `MODEL_NEEDS_REF = true` in the generated file.
+  - Dart's `toBytes()` does not track references, and Java cannot read it. Use
+    `<Package>ForyModule.getFory().serialize(value, trackRef: true)`.
 - **foryc-only scalars** (`int8`, `int16`, `uint8`, `uint16`, `float16`) are not
   protobuf types and do not compile under buf.
 - `buf breaking` checks protobuf wire rules, not Fory's schema evolution. Use it

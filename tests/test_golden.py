@@ -1,7 +1,8 @@
 """Golden test: `buf generate` with the plugin == foryc on the same schema, byte for byte.
 
-JavaScript differs in one point: the plugin keeps the proto file's directory in
-output paths and imports. That is undone before comparing.
+JavaScript keeps the proto file's directory in output paths and imports, and the
+plugin corrects three foryc bugs (``helpers.comparable``). Both are evened out
+before comparing; ``test_fixes.py`` covers the corrections themselves.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ def test_plugin_output_equals_foryc(tmp_path: Path, fixture: str, lang: str) -> 
     if lang == "javascript":
         assert helpers.unresolved_js_imports(actual) == []
         actual = helpers.flatten_js(actual)
+    expected, actual = helpers.comparable(lang, expected), helpers.comparable(lang, actual)
     assert actual == expected, _diff(expected, actual)
 
 
@@ -58,6 +60,7 @@ def test_go_nested_type_style_is_passed_through(tmp_path: Path) -> None:
         fixture, "go", tmp_path / "foryc", ["--go_nested_type_style", "camelcase"]
     )
     actual = helpers.run_buf(fixture, "go", tmp_path / "buf", opts=["go_nested_type_style=camelcase"])
-    assert actual == expected, _diff(expected, actual)
     default = helpers.run_buf(fixture, "go", tmp_path / "default")
     assert default != actual
+    expected, actual = helpers.comparable("go", expected), helpers.comparable("go", actual)
+    assert actual == expected, _diff(expected, actual)

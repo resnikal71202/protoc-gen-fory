@@ -1,0 +1,3 @@
+# scripts/ci/compile.sh javascript copies tests/e2e/out/javascript here.
+/demo/
+/node_modules/
