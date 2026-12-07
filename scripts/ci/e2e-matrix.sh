@@ -13,7 +13,7 @@ mode="${1:-pr}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 langs=()
-for lang in rust java go python javascript dart csharp kotlin scala; do
+for lang in rust java go python javascript dart csharp kotlin scala cpp; do
   [[ -d "$root/tests/e2e/$lang" ]] || continue
   langs+=("$lang")
 done

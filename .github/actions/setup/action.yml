@@ -2,7 +2,7 @@ name: Setup protoc-gen-fory toolchain
 description: >
   Installs uv, Python, buf and the project venv, plus the toolchains for the
   requested target languages (rust, java, go, python, javascript, dart, csharp,
-  kotlin, scala).
+  kotlin, scala). C++ uses the runner's g++ and CMake.
 
 inputs:
   languages:

@@ -2,7 +2,7 @@
 # Compile test (WP6): generate Fory code for one language with buf + protoc-gen-fory
 # and check it with that language's toolchain against the Fory runtime.
 #
-#   scripts/ci/compile.sh <rust|java|go|python|javascript|dart|csharp|kotlin|scala>
+#   scripts/ci/compile.sh <rust|java|go|python|javascript|dart|csharp|kotlin|scala|cpp>
 #
 # Each language has a small project in tests/e2e/<lang>/ (see .github/CI.md). The
 # build includes the runner that tests/e2e/test_roundtrip.py starts.
@@ -69,6 +69,11 @@ case "$lang" in
     cd "$e2e/csharp"
     dotnet restore --locked-mode
     dotnet build --no-restore -o bin/runner
+    ;;
+  cpp)
+    # Builds the Fory runtime from source (CMake FetchContent).
+    cmake -S "$e2e/cpp" -B "$e2e/cpp/build"
+    cmake --build "$e2e/cpp/build" --target e2e --parallel 2
     ;;
   *)
     echo "unknown language: $lang" >&2

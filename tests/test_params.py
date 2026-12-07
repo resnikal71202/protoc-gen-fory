@@ -17,7 +17,7 @@ def test_go_parameters() -> None:
     )
 
 
-@pytest.mark.parametrize("lang", ["dart", "csharp", "kotlin", "scala"])
+@pytest.mark.parametrize("lang", ["dart", "csharp", "kotlin", "scala", "cpp"])
 def test_later_languages_are_supported(lang: str) -> None:
     assert parse_params(f"lang={lang}") == Params(lang=lang)
 
@@ -32,7 +32,7 @@ def test_require_evolving(value: str, expected: bool) -> None:
     [
         ("", "missing required parameter 'lang'"),
         ("lang=cobol", "unsupported lang 'cobol'"),
-        ("lang=cpp", "unsupported lang 'cpp'"),
+        ("lang=swift", "unsupported lang 'swift'"),
         ("lang", "needs a value"),
         ("lang=java,lang=go", "more than once"),
         ("lang=java,foo=1", "unknown parameter(s): foo"),

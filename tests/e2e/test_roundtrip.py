@@ -31,6 +31,7 @@ RUNNERS = {
     "kotlin": ["build/install/e2e/bin/e2e"],
     "scala": ["build/install/e2e/bin/e2e"],
     "csharp": ["dotnet", "bin/runner/e2e.dll"],
+    "cpp": ["build/e2e"],
 }
 
 
@@ -44,9 +45,10 @@ KNOWN_FAILURES = {
         for reader in ("java", "kotlin", "scala")
     },
     ("csharp", "javascript", "order"): "C# marks all messages in lists and maps as `ref`, JavaScript expects an exact match",
+    ("csharp", "cpp", "order"): "C# marks message fields as `ref`, C++ rejects the flag for a `unique_ptr`",
     **{
         (writer, "javascript", part): _JS_READER
-        for writer in ("go", "rust", "python", "dart", "kotlin", "scala")
+        for writer in ("go", "rust", "python", "dart", "kotlin", "scala", "cpp")
         for part in ("order", "tree")
     },
 }

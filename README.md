@@ -22,7 +22,7 @@ language and exchanges messages between them.
 
 | | |
 |---|---|
-| Languages | Java, Python, Go, Rust, JavaScript/TypeScript, Dart, C#, Kotlin, Scala 3 |
+| Languages | Java, Python, Go, Rust, JavaScript/TypeScript, Dart, C#, Kotlin, Scala 3, C++ |
 | Input | proto3 (no proto2, no editions) |
 | fory-compiler | 1.7.8 (exact pin) |
 | Python | ≥ 3.10 |
@@ -89,7 +89,7 @@ uv run buf generate
 
 | Parameter | Values | |
 |---|---|---|
-| `lang` | `java`, `python`, `go`, `rust`, `javascript`, `dart`, `csharp`, `kotlin`, `scala` | required |
+| `lang` | `java`, `python`, `go`, `rust`, `javascript`, `dart`, `csharp`, `kotlin`, `scala`, `cpp` | required |
 | `go_module` | Go module path of `out` | like a `go.mod` in foryc's `--go_out`: strips the module prefix from `go_package` paths |
 | `go_nested_type_style` | `underscore` (default), `camelcase` | same as `foryc --go_nested_type_style` |
 | `require_evolving` | `true`, `false` (default) | fail if a generated message is not evolving (see below) |
@@ -235,7 +235,7 @@ what a reader that has not been upgraded does with them (Fory 1.7.8):
 | Go | keeps the number | error |
 | Rust | **silently becomes the default value** | `Unknown` case |
 | C# | keeps the number | `Unknown` case |
-| C++ ¹ | error | error |
+| C++ ² | error | error |
 | Swift ¹, Kotlin ², Scala ² | error | `Unknown` case |
 
 ¹ foryc target, not supported by this plugin. ¹ ² From the Fory source and generated
@@ -308,6 +308,33 @@ libraryDependencies += "org.apache.fory" %% "fory-scala" % "1.7.8"
 Both ignore `java_package`. Java, Kotlin and Scala code for the same schema can only
 share a classpath if the packages differ.
 
+## C++
+
+`lang=cpp` writes one header per package: `acme.orders.v1` becomes `acme_orders_v1.h`
+with the namespace `acme::orders::v1`. Fory has no binary C++ package, so CMake builds it
+from source (C++17):
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+  fory
+  GIT_REPOSITORY https://github.com/apache/fory.git
+  GIT_TAG v1.7.8 # same release as fory-compiler
+  SOURCE_SUBDIR cpp
+)
+FetchContent_MakeAvailable(fory)
+target_link_libraries(app PRIVATE fory::serialization)
+```
+
+```cpp
+auto bytes = order.to_bytes();                 // fory::Result, check ok()
+auto copy = Order::from_bytes(bytes.value());
+```
+
+- Numbers, `bool` and enums have no default value: set every field of a new object.
+- Classes with a message field (`unique_ptr`) can be moved but not copied.
+- `==` compares `ref` fields by address.
+
 ## Things to know
 
 - **Type references follow foryc's rules.** foryc resolves types without packages:
@@ -316,9 +343,9 @@ share a classpath if the packages differ.
   - the same top-level type name in two imported packages;
   - a reference to a top-level type that is shadowed by a nested type of the same name.
 - **Several `.proto` files per package work** (e.g. one message per file). foryc
-  names the Python module, the Rust module, the Go file, the Dart library and the
-  `<Package>ForyModule` of Java and Scala after the *package*, so with several files each one
-  overwrites the previous (Rust: path collision). For Java, Scala, Python, Go, Rust and Dart the
+  names the Python module, the Rust module, the Go file, the Dart library, the C++ header and
+  the `<Package>ForyModule` of Java and Scala after the *package*, so with several files each one
+  overwrites the previous (Rust, C++: path collision). For all of these languages the
   plugin therefore merges the files of a package before generating: the output is
   byte-identical to foryc on one hand-joined file. Error positions still point to
   the original file and line. The files of one package must set the same file
@@ -337,6 +364,10 @@ share a classpath if the packages differ.
   - Kotlin and Scala: `evolving = false` was ignored, so Dart could not read the message.
   - Scala: only JVM languages could read a message with a `oneof`. It is now generated as
     a `sealed trait` instead of an `enum`, with the same cases.
+  - C++: messages in `repeated` and `map` fields could not get new fields without breaking
+    old readers, and maps ignored `ref`.
+  - C++: a message did not compile if it had a `repeated` or `map` field of messages that
+    contain a message themselves. Such classes are now declared move-only.
 - **Imports that only provide custom options are ignored.** That covers files that
   extend `google.protobuf.*Options` and whose types your fields don't use, such as
   protovalidate or `google/api/annotations.proto`. They may be proto2 or editions.
@@ -350,6 +381,11 @@ share a classpath if the packages differ.
     `ref` or `weak_ref` (`Tree parent = 1`).
   - JavaScript cannot read C# messages that have `repeated` or `map` fields of messages
     without `ref`: C# marks those elements as `ref` anyway.
+  - C++ cannot read C# messages that have a message field without `ref`: C# marks it as
+    `ref` anyway.
+  - C++ ignores `evolving` and `ref` for messages in a map with fixed-size keys
+    (`map<fixed32, Item>`): after a new field in `Item`, old readers get wrong data. The
+    plugin prints a warning.
   - JavaScript, C#, Kotlin and Scala write an object that occurs twice as a reference,
     even in fields without `ref`. Go and Rust cannot read that; use a new object each time.
   - JavaScript writes without reference tracking if no field of the file uses `ref`, and

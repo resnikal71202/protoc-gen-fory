@@ -1,10 +1,10 @@
 """Merge all .proto files of one package into one schema before foryc sees it.
 
 foryc names most outputs after the *package*, not the file: the Python module,
-the Rust module, the Go file, the Dart library and the
+the Rust module, the Go file, the Dart library, the C++ header and the
 ``<Package>ForyModule`` of Java and Scala. With several
 files per package, each file's output overwrites the previous one and types are
-lost (Rust fails with a path collision). protobuf style, on the other hand,
+lost (Rust and C++ fail with a path collision). protobuf style, on the other hand,
 often puts one message per file.
 
 So files that share a package are merged into one ``ProtoSchema``: the result
@@ -34,7 +34,7 @@ from typing import Any
 from fory_compiler.frontend.proto.ast import ProtoSchema
 
 # Languages whose generated file names come from the package.
-PER_PACKAGE_LANGUAGES = frozenset({"java", "python", "go", "rust", "dart", "scala"})
+PER_PACKAGE_LANGUAGES = frozenset({"java", "python", "go", "rust", "dart", "scala", "cpp"})
 
 LINE_STRIDE = 1_000_000
 
