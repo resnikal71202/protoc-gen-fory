@@ -1,7 +1,7 @@
 name: Setup protoc-gen-fory toolchain
 description: >
   Installs uv, Python, buf and the project venv, plus the toolchains for the
-  requested target languages (rust, java, go, python, javascript, dart).
+  requested target languages (rust, java, go, python, javascript, dart, csharp).
 
 inputs:
   languages:
@@ -60,6 +60,12 @@ runs:
       uses: dart-lang/setup-dart@v1
       with:
         sdk: stable
+
+    - name: Install .NET
+      if: contains(format(',{0},', inputs.languages), ',csharp,')
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 8.0.x
 
     - name: Sync project venv (uv.lock must be current)
       shell: bash

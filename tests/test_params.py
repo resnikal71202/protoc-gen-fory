@@ -17,8 +17,9 @@ def test_go_parameters() -> None:
     )
 
 
-def test_dart_is_supported() -> None:
-    assert parse_params("lang=dart") == Params(lang="dart")
+@pytest.mark.parametrize("lang", ["dart", "csharp"])
+def test_later_languages_are_supported(lang: str) -> None:
+    assert parse_params(f"lang={lang}") == Params(lang=lang)
 
 
 @pytest.mark.parametrize(("value", "expected"), [("true", True), ("TRUE", True), ("false", False)])

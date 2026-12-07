@@ -28,6 +28,7 @@ RUNNERS = {
     "python": [sys.executable, "runner.py"],
     "javascript": ["node_modules/.bin/tsx", "runner.ts"],
     "dart": ["dart", "run", "bin/runner.dart"],
+    "csharp": ["dotnet", "bin/runner/e2e.dll"],
 }
 
 
@@ -37,6 +38,7 @@ RUNNERS = {
 _JS_READER = "JavaScript expects `ref` elements of lists and maps to be nullable, as Java writes them"
 KNOWN_FAILURES = {
     ("rust", "java", "tree"): "Rust orders a single `ref` field differently than Java reads it",
+    ("csharp", "javascript", "order"): "C# marks all messages in lists and maps as `ref`, JavaScript expects an exact match",
     **{
         (writer, "javascript", part): _JS_READER
         for writer in ("go", "rust", "python", "dart")

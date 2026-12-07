@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "Apache.Fory": {
+        "type": "Direct",
+        "requested": "[1.7.8, 1.7.8]",
+        "resolved": "1.7.8",
+        "contentHash": "2p5VaaS0OL9HEvTz8Xlz5za8EZGnyNbdGcotMdaR9YCJ0jpNtS8N1twSe3MToAl81M7tc1HYIzoJXo+oLAM1HA=="
+      }
+    }
+  }
+}
