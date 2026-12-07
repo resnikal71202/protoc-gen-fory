@@ -22,7 +22,7 @@ language and exchanges messages between them.
 
 | | |
 |---|---|
-| Languages | Java, Python, Go, Rust, JavaScript/TypeScript, Dart |
+| Languages | Java, Python, Go, Rust, JavaScript/TypeScript, Dart, C# |
 | Input | proto3 (no proto2, no editions) |
 | fory-compiler | 1.7.8 (exact pin) |
 | Python | ≥ 3.10 |
@@ -89,7 +89,7 @@ uv run buf generate
 
 | Parameter | Values | |
 |---|---|---|
-| `lang` | `java`, `python`, `go`, `rust`, `javascript`, `dart` | required |
+| `lang` | `java`, `python`, `go`, `rust`, `javascript`, `dart`, `csharp` | required |
 | `go_module` | Go module path of `out` | like a `go.mod` in foryc's `--go_out`: strips the module prefix from `go_package` paths |
 | `go_nested_type_style` | `underscore` (default), `camelcase` | same as `foryc --go_nested_type_style` |
 | `require_evolving` | `true`, `false` (default) | fail if a generated message is not evolving (see below) |
@@ -176,7 +176,7 @@ foryc keeps the versions apart:
 
 Every language gets one Fory instance per package, with all of the package's types
 registered and compatible mode on (Java `<Package>ForyModule`, Python `_get_fory()`,
-Dart `<Package>ForyModule.getFory()`, …). The generated `toBytes`/`fromBytes`
+Dart `<Package>ForyModule.getFory()`, …; C# has one per `.proto` file). The generated `toBytes`/`fromBytes`
 (`to_bytes`/`from_bytes`) use it, so v1 and v2 never share an instance.
 
 The generated files do not collide either, so one `buf generate` run covers all
@@ -233,12 +233,12 @@ what a reader that has not been upgraded does with them (Fory 1.7.8):
 | JavaScript/TypeScript | error | passes the raw case through |
 | Go | keeps the number | error |
 | Rust | **silently becomes the default value** | `Unknown` case |
-| C# ¹ | keeps the number | `Unknown` case |
-| C++ ¹ ² | error | error |
-| Swift, Kotlin, Scala ¹ ² | error | `Unknown` case |
+| C# | keeps the number | `Unknown` case |
+| C++ ¹ | error | error |
+| Swift, Kotlin, Scala ¹ | error | `Unknown` case |
 
-¹ foryc target, not supported by this plugin. ² From the Fory source and generated
-code; the other rows were run with payloads written by Python.
+¹ foryc target, not supported by this plugin; from the Fory source and generated
+code. The other rows were run with payloads written by Python.
 
 Exit status: 0 ok, 1 forbidden change or `--to` too low, 2 input error. A larger
 bump than needed is fine. Without `--from`/`--to` it only reports the bump.
@@ -265,6 +265,20 @@ dart run build_runner build
 `invalid_use_of_internal_member` warnings in it. Exclude the generated
 directory in `analysis_options.yaml` or run `dart analyze --no-fatal-warnings`.
 
+## C#
+
+`lang=csharp` writes one file per `.proto` file, in the directory of its namespace
+(`csharp_namespace`, otherwise the proto package): `acme/orders/v1/Order.cs`. Managed
+mode sets `csharp_namespace` (`Acme.Orders.V1`).
+
+```xml
+<!-- same release as fory-compiler -->
+<PackageReference Include="Apache.Fory" Version="[1.7.8]" />
+```
+
+Tested with .NET 8. A message must not be named `S`: the generated code uses that name
+as an alias.
+
 ## Things to know
 
 - **Type references follow foryc's rules.** foryc resolves types without packages:
@@ -279,8 +293,7 @@ directory in `analysis_options.yaml` or run `dart analyze --no-fatal-warnings`.
   plugin therefore merges the files of a package before generating: the output is
   byte-identical to foryc on one hand-joined file. Error positions still point to
   the original file and line. The files of one package must set the same file
-  options (`evolving`, `java_package`, …). JavaScript is generated per file, in the
-  proto file's directory.
+  options (`evolving`, `java_package`, …). JavaScript and C# are generated per file.
 - **Diamond imports work.** If `a.proto` imports `b.proto` and `c.proto` and both
   import `d.proto`, foryc 1.7.8 sees `d`'s types twice and rejects them as
   duplicates. The plugin keeps one copy of each declaration.
@@ -302,8 +315,10 @@ directory in `analysis_options.yaml` or run `dart analyze --no-fatal-warnings`.
     JavaScript, not from Go, Rust, Python or Dart.
   - Java cannot read a message from Rust with a single message field that has
     `ref` or `weak_ref` (`Tree parent = 1`).
-  - JavaScript writes an object that occurs twice as a reference, even in fields without
-    `ref`. Go and Rust cannot read that; use a new object each time.
+  - JavaScript cannot read C# messages that have `repeated` or `map` fields of messages
+    without `ref`: C# marks those elements as `ref` anyway.
+  - JavaScript and C# write an object that occurs twice as a reference, even in fields
+    without `ref`. Go and Rust cannot read that; use a new object each time.
   - JavaScript writes without reference tracking if no field of the file uses `ref`, and
     Java cannot read it. Set `MODEL_NEEDS_REF = true` in the generated file.
   - Dart's `toBytes()` does not track references, and Java cannot read it. Use

@@ -72,6 +72,37 @@ def test_javascript_keeps_one_output_per_file(tmp_path: Path) -> None:
     assert " from './item';" in tree["shop/v1/order.ts"]
 
 
+def test_csharp_keeps_one_output_per_file(tmp_path: Path) -> None:
+    tree = helpers.run_buf(SPLIT, "csharp", tmp_path)
+    assert sorted(tree) == [
+        "shop/common/Money.cs",
+        "shop/report/Report.cs",
+        "shop/v1/Item.cs",
+        "shop/v1/Order.cs",
+        "shop/v1/Status.cs",
+    ]
+
+
+def test_csharp_collisions_are_errors(tmp_path: Path) -> None:
+    """foryc checks this in its CLI, above the functions the plugin calls."""
+    fixture = _write(
+        tmp_path / "fx",
+        {
+            f"p/{v}/{v}.proto": f"""\
+                syntax = "proto3";
+                package p.{v};
+                option csharp_namespace = "P";
+                message Order {{ string id = 1; }}
+                """
+            for v in ("v1", "v2")
+        },
+    )
+    proc = helpers.run_buf(fixture, "csharp", tmp_path / "w", check=False)
+    assert proc.returncode != 0
+    assert "C# top-level symbol collision" in proc.stderr
+    assert "P.Order: p/v1/v1.proto schema type Order, p/v2/v2.proto schema type Order" in proc.stderr
+
+
 def test_errors_point_to_the_original_file_and_line(tmp_path: Path) -> None:
     fixture = _write(
         tmp_path / "fx",

@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 FIXTURES = REPO / "tests" / "fixtures"
 OPTIONS_PROTO = REPO / "proto" / "fory" / "options.proto"
 
-LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart")
+LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart", "csharp")
 FIXTURE_NAMES = sorted(p.name for p in FIXTURES.iterdir() if p.is_dir())
 
 _NEW_OPTION = re.compile(r"\(fory\.(?:file|message|field|enum)\)")

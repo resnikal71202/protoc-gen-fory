@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same release as the fory-compiler pin. -->
+    <PackageReference Include="Apache.Fory" Version="[1.7.8]" />
+    <Compile Include="../out/csharp/**/*.cs" />
+  </ItemGroup>
+
+</Project>

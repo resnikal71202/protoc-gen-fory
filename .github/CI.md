@@ -61,8 +61,8 @@ existing files.
 ## e2e: compile and roundtrip
 
 `scripts/ci/e2e-matrix.sh` finds the languages with a project in
-`tests/e2e/<lang>/`: Java, Go, Rust, Python, JavaScript and Dart. Each gets a `compile`
-job. PRs run the roundtrip of every language with Java in both directions, the nightly
+`tests/e2e/<lang>/`: Java, Go, Rust, Python, JavaScript, Dart and C#. Each gets a
+`compile` job. PRs run the roundtrip of every language with Java in both directions, the nightly
 job runs all writer × reader pairs.
 
 `tests/e2e/test_roundtrip.py` starts the runners and lists the known failures of the

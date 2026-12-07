@@ -51,12 +51,12 @@ def _registrations(tree: dict[str, str]) -> list[str]:
         lines += [
             f"{path}: {line.strip()}"
             for line in content.splitlines()
-            if re.search(r"(?<!_)register\w*\(.*\b_?[oO]rder(\b|ForySchema)", line)
+            if re.search(r"(?<!_)[rR]egister\w*[(<].*\b_?[oO]rder(\b|ForySchema)", line)
         ]
     return lines
 
 
-@pytest.mark.parametrize("lang", ["java", "python", "dart", "javascript"])
+@pytest.mark.parametrize("lang", ["java", "python", "dart", "javascript", "csharp"])
 def test_auto_ids_differ_per_package(tmp_path: Path, lang: str) -> None:
     tree = helpers.run_buf(_versions(tmp_path / "fx"), lang, tmp_path / "w")
     ids = {re.search(r"(\d{4,})", line).group(1) for line in _registrations(tree)}  # type: ignore[union-attr]

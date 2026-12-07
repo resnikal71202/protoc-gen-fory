@@ -8,6 +8,17 @@ The version in `pyproject.toml` must have a section here (CI checks it).
 Every push to `main` releases that version, so the section needs a date
 instead of `Unreleased` by then; it becomes the GitHub release notes.
 
+## [0.3.0] - 2026-12-07
+
+### Added
+
+- **C#:** `lang=csharp`, one file per `.proto` file. Needs the NuGet package
+  `Apache.Fory` 1.7.8. Two files that would generate the same C# file or type are
+  reported as an error, like in foryc.
+- CI compiles the generated C# code and exchanges messages with the other languages.
+  All pairs work except C# to JavaScript for `repeated` and `map` fields of messages
+  without `ref` (README, known limits).
+
 ## [0.2.1] - 2026-12-07
 
 ### Fixed

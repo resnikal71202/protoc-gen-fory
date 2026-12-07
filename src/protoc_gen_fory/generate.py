@@ -302,7 +302,10 @@ def generate(
             resolve_cache: dict[Path, Any] = {}
             generated_outputs: dict[Path, Path] = {}
             cpp_namespaces: dict[str, Any] = {}
-            for target in targets:
+            if params.lang == "csharp":
+                # foryc's CLI does this before compile_file_recursive.
+                ok = fory_cli.validate_csharp_files(targets, [src])
+            for target in targets if ok else []:
                 try:
                     ok = fory_cli.compile_file_recursive(
                         target,

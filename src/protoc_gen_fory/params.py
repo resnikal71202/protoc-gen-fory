@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # Languages with golden, compile and roundtrip coverage in v1.
-SUPPORTED_LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart")
+SUPPORTED_LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart", "csharp")
 
 _GO_NESTED_TYPE_STYLES = ("underscore", "camelcase")
 
