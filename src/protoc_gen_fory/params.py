@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 # Languages with golden, compile and roundtrip coverage in v1.
 SUPPORTED_LANGUAGES = (
-    "java", "python", "go", "rust", "javascript", "dart", "csharp", "kotlin", "scala"
+    "java", "python", "go", "rust", "javascript", "dart", "csharp", "kotlin", "scala", "cpp"
 )
 
 _GO_NESTED_TYPE_STYLES = ("underscore", "camelcase")

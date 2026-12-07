@@ -33,6 +33,12 @@ that code as is and only swaps out the source of the schemas:
 * foryc's Scala generator writes a oneof as a Scala ``enum``. The Fory macro then
   declares the field as an enum instead of a union, and only JVM languages can
   read the message. It becomes a ``sealed trait`` with the same cases.
+* foryc's C++ generator writes ``.list(...)``/``.map(...)`` specs for lists and maps
+  of messages. The runtime then takes a path that ignores ``ref`` and the type
+  info of the elements, so they cannot evolve. The spec is left out.
+* C++ classes with a singular message field can only be moved (``unique_ptr``).
+  A class with a list or map of those still looks copyable to Fory, which then
+  does not compile. Such classes are declared move-only.
 * Output is written to ``<tmp>/out`` and collected afterwards.
 
 Only files in ``file_to_generate`` produce output; their dependencies are
@@ -60,12 +66,13 @@ import fory_compiler.cli as fory_cli
 from fory_compiler.frontend.proto.ast import ProtoMessage, ProtoSchema
 from fory_compiler.frontend.proto.translator import ProtoTranslator
 from fory_compiler.generators.base import BaseGenerator
+from fory_compiler.generators.cpp import CppGenerator
 from fory_compiler.generators.go import GoGenerator
 from fory_compiler.generators.java import JavaGenerator
 from fory_compiler.generators.javascript import JavaScriptGenerator
 from fory_compiler.generators.kotlin import KotlinGenerator
 from fory_compiler.generators.scala import ScalaGenerator
-from fory_compiler.ir.ast import NamedType, PrimitiveType
+from fory_compiler.ir.ast import ListType, MapType, Message, NamedType, PrimitiveType, Union
 from fory_compiler.ir.types import PrimitiveKind
 from fory_compiler.ir.validator import SchemaValidator
 from google.protobuf import descriptor_pb2
@@ -136,6 +143,8 @@ def _patched_fory(resolver: Any, src: Path, writers: dict[Path, str]) -> Iterato
         setattr(JavaScriptGenerator, attr, replacement)
     for owner, attr, replacement in (
         (JavaGenerator, "generate_type", _java_generate_type()),
+        (CppGenerator, "get_type_spec", _cpp_get_type_spec()),
+        (CppGenerator, "generate_message_definition", _cpp_generate_message_definition()),
         (GoGenerator, "generate_field", _go_generate_field()),
         (KotlinGenerator, "generate_data_class", _jvm_evolving(KotlinGenerator.generate_data_class)),
         (KotlinGenerator, "generate_normal_class", _jvm_evolving(KotlinGenerator.generate_normal_class)),
@@ -194,6 +203,101 @@ def _java_generate_type() -> Any:
         return _JAVA_REF_BEFORE_QUALIFIER.sub(r"\2\1 ", original(self, *args, **kwargs))
 
     return generate_type
+
+
+def _cpp_get_type_spec() -> Any:
+    """CppGenerator.get_type_spec without list and map specs that only wrap a default element.
+
+    Integers are varints by default. A map with ``fixed`` or ``tagged`` keys still
+    needs its spec.
+    """
+    original = CppGenerator.get_type_spec
+
+    def get_type_spec(self: Any, field_type: Any, *args: Any, **kwargs: Any) -> str:
+        if isinstance(field_type, ListType) and not self.get_type_spec(field_type.element_type):
+            return ""
+        if (
+            isinstance(field_type, MapType)
+            and not self.get_type_spec(field_type.value_type)
+            and not self.get_type_spec(field_type.key_type).endswith((".fixed()", ".tagged()"))
+        ):
+            return ""
+        spec: str = original(self, field_type, *args, **kwargs)
+        return spec
+
+    return get_type_spec
+
+
+def _cpp_generate_message_definition() -> Any:
+    """CppGenerator.generate_message_definition that declares move-only classes as such."""
+    original = CppGenerator.generate_message_definition
+
+    def generate_message_definition(
+        self: Any, message: Any, parent_stack: Any, *args: Any, **kwargs: Any
+    ) -> list[str]:
+        lines: list[str] = original(self, message, parent_stack, *args, **kwargs)
+        for field in message.fields:
+            if (
+                isinstance(field.field_type, MapType)
+                and self.is_message_type(field.field_type.value_type, [*parent_stack, message])
+                and self.get_type_spec(field.field_type)
+            ):
+                print(
+                    f"Warning: {message.name}.{field.name}: Fory C++ ignores evolving and ref for "
+                    f"messages in a map with fixed or tagged integer keys. Old readers get wrong "
+                    f"data once the message has a new field. Use string or varint keys.",
+                    file=sys.stderr,
+                )
+        if _cpp_holds_move_only_elements(self, message, parent_stack):
+            name = self.get_type_identifier(message)
+            start = next(i for i, line in enumerate(lines) if line.endswith(f"class {name} final {{"))
+            indent = lines[start + 1].removesuffix("public:")
+            lines[start + 2 : start + 2] = [
+                f"{indent}{name}() = default;",
+                f"{indent}{name}({name}&&) = default;",
+                f"{indent}{name}& operator=({name}&&) = default;",
+            ]
+        return lines
+
+    return generate_message_definition
+
+
+def _cpp_holds_move_only_elements(generator: Any, message: Any, parent_stack: Any) -> bool:
+    """Whether a list or map of the message holds objects that cannot be copied."""
+    lineage = [*parent_stack, message]
+    return any(
+        _cpp_move_only(generator, field, lineage, set())
+        for field in message.fields
+        if isinstance(field.field_type, (ListType, MapType))
+    )
+
+
+def _cpp_move_only(
+    generator: Any, field: Any, lineage: Any, seen: set[int], in_union: bool = False
+) -> bool:
+    """Whether the C++ member of a field cannot be copied. ``ref`` members are ``shared_ptr``."""
+    field_type = field.field_type
+    singular = isinstance(field_type, NamedType)
+    if isinstance(field_type, ListType):
+        ref, field_type = field.element_ref or field_type.element_ref, field_type.element_type
+    elif isinstance(field_type, MapType):
+        ref, field_type = field_type.value_ref, field_type.value_type
+    else:
+        ref = field.ref
+    if ref or not isinstance(field_type, NamedType):
+        return False
+    target = generator.resolve_named_type(field_type.name, lineage)
+    if not isinstance(target, (Message, Union)):
+        return False
+    if singular and not in_union and isinstance(target, Message):
+        return True  # unique_ptr; unions hold their messages by value
+    if id(target) in seen:
+        return False
+    seen.add(id(target))
+    stack = generator._parent_stack_for_type(target)
+    is_union = isinstance(target, Union)
+    inner = stack if is_union else [*stack, target]
+    return any(_cpp_move_only(generator, f, inner, seen, is_union) for f in target.fields)
 
 
 _GO_TAG_START = re.compile(r'(`fory:"id=\d+(?:,nullable(?:=false)?)?)')

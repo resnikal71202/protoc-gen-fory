@@ -8,6 +8,25 @@ The version in `pyproject.toml` must have a section here (CI checks it).
 Every push to `main` releases that version, so the section needs a date
 instead of `Unreleased` by then; it becomes the GitHub release notes.
 
+## [0.5.0] - 2026-12-07
+
+### Added
+
+- **C++:** `lang=cpp`, one header per package. Needs Fory C++ 1.7.8, built from source with
+  CMake (README, C++).
+- CI compiles the generated C++ code and exchanges messages with the other languages. All
+  pairs work except C# to C++ for message fields without `ref`, and C++ to JavaScript for
+  `repeated` and `map` fields with `ref` (README, known limits).
+- A warning for C++ maps with fixed-size keys and message values: Fory C++ cannot evolve
+  those messages.
+
+The plugin corrects two bugs in foryc 1.7.8's C++ output:
+
+- Messages in `repeated` and `map` fields can get new fields without breaking old readers,
+  and maps keep `ref`.
+- Messages with a `repeated` or `map` field of messages that contain a message themselves
+  compile.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added

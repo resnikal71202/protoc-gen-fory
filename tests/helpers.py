@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 FIXTURES = REPO / "tests" / "fixtures"
 OPTIONS_PROTO = REPO / "proto" / "fory" / "options.proto"
 
-LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart", "csharp", "kotlin", "scala")
+LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart", "csharp", "kotlin", "scala", "cpp")
 FIXTURE_NAMES = sorted(p.name for p in FIXTURES.iterdir() if p.is_dir())
 
 _NEW_OPTION = re.compile(r"\(fory\.(?:file|message|field|enum)\)")
@@ -224,6 +224,12 @@ def flatten_js(tree: dict[str, str]) -> dict[str, str]:
 
 _EVOLVING_FALSE = (re.compile(r"(@ForyStruct)\(evolving = false\)"), r"\1")
 _CORRECTIONS = {
+    # drop list and map specs without information, and the move-only declarations
+    "cpp": [
+        (re.compile(r"\.list\(::fory::FieldNodeSpec\{\}\)"), ""),
+        (re.compile(r"\.map\(::fory::T::\w+\(\)(?:\.varint\(\))?, ::fory::FieldNodeSpec\{\}\)"), ""),
+        (re.compile(r"^ *(\w+)\(\) = default;\n *\1\(\1&&\) = default;\n.*&&\) = default;\n", re.MULTILINE), ""),
+    ],
     # ``@Ref Order.Line`` (does not compile) -> ``Order.@Ref Line``
     "java": [(re.compile(r"(@Ref(?:\(enable=false\))?) ((?:\w+\.)+)"), r"\2\1 ")],
     # drop ``ref=false`` from field tags

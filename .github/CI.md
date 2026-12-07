@@ -48,9 +48,9 @@ existing files.
 
 ## What the tests cover
 
-- `tests/test_golden.py`: for every fixture in `tests/fixtures/` and each of the
-  6 languages, `buf generate` with the plugin is byte-identical to `foryc` on the
-  same files. The foryc input is derived from the fixture with
+- `tests/test_golden.py`: for every fixture in `tests/fixtures/` and each
+  language, `buf generate` with the plugin is byte-identical to `foryc` on the
+  same files, except for the corrections in `helpers.comparable`. The foryc input is derived from the fixture with
   `helpers.to_foryc_syntax` (old option syntax, no package prefixes).
 - `tests/test_adapter.py`: the AST from the adapter equals the AST from foryc's
   parser for every fixture file, positions included.
@@ -61,8 +61,9 @@ existing files.
 ## e2e: compile and roundtrip
 
 `scripts/ci/e2e-matrix.sh` finds the languages with a project in
-`tests/e2e/<lang>/`: Java, Go, Rust, Python, JavaScript, Dart, C#, Kotlin and
-Scala. Each gets a `compile` job. Kotlin and Scala use the Gradle wrapper in
+`tests/e2e/<lang>/`: Java, Go, Rust, Python, JavaScript, Dart, C#, Kotlin,
+Scala and C++. Each gets a `compile` job. C++ builds the Fory runtime from source
+(CMake, about a minute). Kotlin and Scala use the Gradle wrapper in
 `tests/e2e/java`. PRs run the roundtrip of every language with Java in both directions, the nightly
 job runs all writer × reader pairs.
 
