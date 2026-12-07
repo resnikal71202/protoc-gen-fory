@@ -83,6 +83,37 @@ def test_csharp_keeps_one_output_per_file(tmp_path: Path) -> None:
     ]
 
 
+def test_kotlin_keeps_one_module_per_file(tmp_path: Path) -> None:
+    tree = helpers.run_buf(SPLIT, "kotlin", tmp_path)
+    assert sorted(path for path in tree if path.endswith("ForyModule.kt")) == [
+        "shop/common/MoneyForyModule.kt",
+        "shop/report/ReportForyModule.kt",
+        "shop/v1/ItemForyModule.kt",
+        "shop/v1/OrderForyModule.kt",
+        "shop/v1/StatusForyModule.kt",
+    ]
+
+
+def test_kotlin_collisions_are_errors(tmp_path: Path) -> None:
+    """Two packages mapped to one Kotlin package, both with a type Order."""
+    fixture = _write(
+        tmp_path / "fx",
+        {
+            f"p/{v}/{v}.proto": f"""\
+                syntax = "proto3";
+                package p.{v};
+                import "fory/options.proto";
+                option (fory.file).kotlin_package = "p";
+                message Order {{ string id = 1; }}
+                """
+            for v in ("v1", "v2")
+        },
+    )
+    proc = helpers.run_buf(fixture, "kotlin", tmp_path / "w", check=False)
+    assert proc.returncode != 0
+    assert "Kotlin generated file path collision" in proc.stderr
+
+
 def test_csharp_collisions_are_errors(tmp_path: Path) -> None:
     """foryc checks this in its CLI, above the functions the plugin calls."""
     fixture = _write(

@@ -8,6 +8,23 @@ The version in `pyproject.toml` must have a section here (CI checks it).
 Every push to `main` releases that version, so the section needs a date
 instead of `Unreleased` by then; it becomes the GitHub release notes.
 
+## [0.4.0] - 2026-12-07
+
+### Added
+
+- **Kotlin:** `lang=kotlin`, one file per type and one `<File>ForyModule` per `.proto`
+  file. Needs `fory-kotlin` 1.7.8 and its KSP processor.
+- **Scala 3:** `lang=scala`, one file per top-level type and one `<Package>ForyModule`.
+  Needs `fory-scala` 1.7.8.
+- Both report output collisions as an error, like foryc, and are part of the compile and
+  roundtrip tests.
+
+The plugin corrects two bugs in foryc 1.7.8's output for them:
+
+- Kotlin and Scala ignore `evolving = false`.
+- Scala messages with a `oneof` are only readable for JVM languages. The oneof is
+  generated as a `sealed trait` instead of an `enum`.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

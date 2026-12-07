@@ -2,7 +2,7 @@
 # Compile test (WP6): generate Fory code for one language with buf + protoc-gen-fory
 # and check it with that language's toolchain against the Fory runtime.
 #
-#   scripts/ci/compile.sh <rust|java|go|python|javascript|dart|csharp>
+#   scripts/ci/compile.sh <rust|java|go|python|javascript|dart|csharp|kotlin|scala>
 #
 # Each language has a small project in tests/e2e/<lang>/ (see .github/CI.md). The
 # build includes the runner that tests/e2e/test_roundtrip.py starts.
@@ -40,9 +40,8 @@ case "$lang" in
   rust)
     cargo build --locked --manifest-path "$e2e/rust/Cargo.toml"
     ;;
-  java)
-    cd "$e2e/java"
-    ./gradlew installDist --no-daemon
+  java | kotlin | scala)
+    "$e2e/java/gradlew" -p "$e2e/$lang" installDist --no-daemon
     ;;
   go)
     copy_generated "$e2e/go" common order status

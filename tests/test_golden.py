@@ -1,7 +1,7 @@
 """Golden test: `buf generate` with the plugin == foryc on the same schema, byte for byte.
 
 JavaScript keeps the proto file's directory in output paths and imports, and the
-plugin corrects three foryc bugs (``helpers.comparable``). Both are evened out
+plugin corrects some foryc bugs (``helpers.comparable``). Both are evened out
 before comparing; ``test_fixes.py`` covers the corrections themselves.
 """
 
