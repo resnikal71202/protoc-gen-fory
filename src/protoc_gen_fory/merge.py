@@ -1,7 +1,8 @@
 """Merge all .proto files of one package into one schema before foryc sees it.
 
 foryc names most outputs after the *package*, not the file: the Python module,
-the Rust module, the Go file, the Dart library and Java's ``<Package>ForyModule``. With several
+the Rust module, the Go file, the Dart library and the
+``<Package>ForyModule`` of Java and Scala. With several
 files per package, each file's output overwrites the previous one and types are
 lost (Rust fails with a path collision). protobuf style, on the other hand,
 often puts one message per file.
@@ -15,9 +16,9 @@ Line numbers of the n-th file are shifted by ``n * LINE_STRIDE`` so that error
 messages can be mapped back to the original file and line
 (:meth:`PackageMerge.map_locations`).
 
-JavaScript and C# name their output after the file and are not merged. JavaScript
-files keep the proto file's directory (see :mod:`protoc_gen_fory.generate`), C# files
-go to the namespace's directory.
+JavaScript, C# and Kotlin name their output after the file (Kotlin: the
+``<File>ForyModule``) and are not merged. JavaScript files keep the proto file's directory (see :mod:`protoc_gen_fory.generate`), C# and
+Kotlin files go to the directory of their namespace or package.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from typing import Any
 from fory_compiler.frontend.proto.ast import ProtoSchema
 
 # Languages whose generated file names come from the package.
-PER_PACKAGE_LANGUAGES = frozenset({"java", "python", "go", "rust", "dart"})
+PER_PACKAGE_LANGUAGES = frozenset({"java", "python", "go", "rust", "dart", "scala"})
 
 LINE_STRIDE = 1_000_000
 

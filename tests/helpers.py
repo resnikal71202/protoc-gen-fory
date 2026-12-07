@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 FIXTURES = REPO / "tests" / "fixtures"
 OPTIONS_PROTO = REPO / "proto" / "fory" / "options.proto"
 
-LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart", "csharp")
+LANGUAGES = ("java", "python", "go", "rust", "javascript", "dart", "csharp", "kotlin", "scala")
 FIXTURE_NAMES = sorted(p.name for p in FIXTURES.iterdir() if p.is_dir())
 
 _NEW_OPTION = re.compile(r"\(fory\.(?:file|message|field|enum)\)")
@@ -222,26 +222,34 @@ def flatten_js(tree: dict[str, str]) -> dict[str, str]:
 
 # --- corrected foryc output ----------------------------------------------------
 
-_JAVA_MISPLACED_REF = re.compile(r"(@Ref(?:\(enable=false\))?) ((?:\w+\.)+)")
-_GO_REF_FALSE = re.compile(r'(`fory:"id=\d+(?:,nullable(?:=false)?)?),ref=false')
-_JS_STRUCT_REFERENCE = re.compile(r"(__foryRuntime\$Type\.struct)\(\d+\)")
+_EVOLVING_FALSE = (re.compile(r"(@ForyStruct)\(evolving = false\)"), r"\1")
+_CORRECTIONS = {
+    # ``@Ref Order.Line`` (does not compile) -> ``Order.@Ref Line``
+    "java": [(re.compile(r"(@Ref(?:\(enable=false\))?) ((?:\w+\.)+)"), r"\2\1 ")],
+    # drop ``ref=false`` from field tags
+    "go": [(re.compile(r'(`fory:"id=\d+(?:,nullable(?:=false)?)?),ref=false'), r"\1")],
+    # mask the ids in references to other types
+    "javascript": [(re.compile(r"(__foryRuntime\$Type\.struct)\(\d+\)"), r"\1(ID)")],
+    # drop ``evolving = false``
+    "kotlin": [_EVOLVING_FALSE],
+    # drop ``evolving = false``; sealed trait -> enum
+    "scala": [
+        _EVOLVING_FALSE,
+        (
+            re.compile(r"sealed trait (\w+) derives ForySerializer\n\n *object \1 \{"),
+            r"enum \1 derives ForySerializer {",
+        ),
+        (re.compile(r"final case class (\w+\(.*\)) extends \w+$", re.MULTILINE), r"case \1"),
+    ],
+}
 
 
 def comparable(lang: str, tree: dict[str, str]) -> dict[str, str]:
-    """Even out the places where the plugin corrects foryc (see generate.py).
-
-    * Java: ``@Ref Order.Line`` (does not compile) -> ``Order.@Ref Line``.
-    * Go: drop ``ref=false`` from field tags.
-    * JavaScript: mask the ids in references to other types.
-    """
-    pattern, replacement = {
-        "java": (_JAVA_MISPLACED_REF, r"\2\1 "),
-        "go": (_GO_REF_FALSE, r"\1"),
-        "javascript": (_JS_STRUCT_REFERENCE, r"\1(ID)"),
-    }.get(lang, (None, ""))
-    if pattern is None:
-        return tree
-    return {path: pattern.sub(replacement, content) for path, content in tree.items()}
+    """Even out the places where the plugin corrects foryc (see generate.py)."""
+    result = dict(tree)
+    for pattern, replacement in _CORRECTIONS.get(lang, []):
+        result = {path: pattern.sub(replacement, content) for path, content in result.items()}
+    return result
 
 
 # --- AST comparison ----------------------------------------------------------

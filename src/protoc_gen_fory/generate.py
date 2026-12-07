@@ -28,6 +28,11 @@ that code as is and only swaps out the source of the schemas:
 * foryc derives the auto type id of an imported type from the importing file's
   package. JavaScript refers to imported types by id, so the ids are set per
   file, before the imports are merged.
+* foryc's Kotlin and Scala generators ignore ``evolving = false``, which makes the
+  messages unreadable for Dart. The annotation gets ``evolving = false``.
+* foryc's Scala generator writes a oneof as a Scala ``enum``. The Fory macro then
+  declares the field as an enum instead of a union, and only JVM languages can
+  read the message. It becomes a ``sealed trait`` with the same cases.
 * Output is written to ``<tmp>/out`` and collected afterwards.
 
 Only files in ``file_to_generate`` produce output; their dependencies are
@@ -58,6 +63,8 @@ from fory_compiler.generators.base import BaseGenerator
 from fory_compiler.generators.go import GoGenerator
 from fory_compiler.generators.java import JavaGenerator
 from fory_compiler.generators.javascript import JavaScriptGenerator
+from fory_compiler.generators.kotlin import KotlinGenerator
+from fory_compiler.generators.scala import ScalaGenerator
 from fory_compiler.ir.ast import NamedType, PrimitiveType
 from fory_compiler.ir.types import PrimitiveKind
 from fory_compiler.ir.validator import SchemaValidator
@@ -130,6 +137,11 @@ def _patched_fory(resolver: Any, src: Path, writers: dict[Path, str]) -> Iterato
     for owner, attr, replacement in (
         (JavaGenerator, "generate_type", _java_generate_type()),
         (GoGenerator, "generate_field", _go_generate_field()),
+        (KotlinGenerator, "generate_data_class", _jvm_evolving(KotlinGenerator.generate_data_class)),
+        (KotlinGenerator, "generate_normal_class", _jvm_evolving(KotlinGenerator.generate_normal_class)),
+        (ScalaGenerator, "generate_case_class", _jvm_evolving(ScalaGenerator.generate_case_class)),
+        (ScalaGenerator, "generate_normal_class", _jvm_evolving(ScalaGenerator.generate_normal_class)),
+        (ScalaGenerator, "generate_union", _scala_generate_union()),
     ):
         patched.append((owner, attr, getattr(owner, attr)))
         setattr(owner, attr, replacement)
@@ -205,6 +217,39 @@ def _go_generate_field() -> Any:
     return generate_field
 
 
+def _jvm_evolving(original: Any) -> Any:
+    """Kotlin/Scala class generator that passes ``evolving = false`` on to ``@ForyStruct``."""
+
+    def generate_class(self: Any, message: Any, *args: Any, **kwargs: Any) -> list[str]:
+        lines: list[str] = original(self, message, *args, **kwargs)
+        if not self.get_effective_evolving(message) and lines[0].endswith("@ForyStruct"):
+            lines[0] += "(evolving = false)"
+        return lines
+
+    return generate_class
+
+
+_SCALA_ENUM = re.compile(r"^( *)enum (\w+) derives ForySerializer \{$")
+_SCALA_CASE = re.compile(r"^( *)case (\w+\(.*\))$")
+
+
+def _scala_generate_union() -> Any:
+    """ScalaGenerator.generate_union with a sealed trait instead of an enum."""
+    original = ScalaGenerator.generate_union
+
+    def generate_union(self: Any, union: Any, *args: Any, **kwargs: Any) -> list[str]:
+        text = []
+        for line in original(self, union, *args, **kwargs):
+            if match := _SCALA_ENUM.match(line):
+                indent, name = match.groups()
+                text += [f"{indent}sealed trait {name} derives ForySerializer", "", f"{indent}object {name} {{"]
+            else:
+                text.append(_SCALA_CASE.sub(rf"\1final case class \2 extends {union.name}", line))
+        return text
+
+    return generate_union
+
+
 def _unique_types(types: list[Any]) -> list[Any]:
     """Keep the first of several copies of the same declaration (same name and position).
 
@@ -226,6 +271,14 @@ def _unique_types(types: list[Any]) -> list[Any]:
         seen.add(key)
         unique.append(type_def)
     return unique
+
+
+# Collision checks that foryc's CLI runs before compile_file_recursive.
+_PREFLIGHT_CHECKS = {
+    "csharp": fory_cli.validate_csharp_files,
+    "kotlin": fory_cli.validate_kotlin_generation,
+    "scala": fory_cli.validate_scala_generation,
+}
 
 
 def generate(
@@ -302,9 +355,9 @@ def generate(
             resolve_cache: dict[Path, Any] = {}
             generated_outputs: dict[Path, Path] = {}
             cpp_namespaces: dict[str, Any] = {}
-            if params.lang == "csharp":
-                # foryc's CLI does this before compile_file_recursive.
-                ok = fory_cli.validate_csharp_files(targets, [src])
+            validate = _PREFLIGHT_CHECKS.get(params.lang)
+            if validate is not None:
+                ok = validate(targets, [src])
             for target in targets if ok else []:
                 try:
                     ok = fory_cli.compile_file_recursive(

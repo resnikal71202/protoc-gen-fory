@@ -28,6 +28,8 @@ RUNNERS = {
     "python": [sys.executable, "runner.py"],
     "javascript": ["node_modules/.bin/tsx", "runner.ts"],
     "dart": ["dart", "run", "bin/runner.dart"],
+    "kotlin": ["build/install/e2e/bin/e2e"],
+    "scala": ["build/install/e2e/bin/e2e"],
     "csharp": ["dotnet", "bin/runner/e2e.dll"],
 }
 
@@ -37,11 +39,14 @@ RUNNERS = {
 # so a Fory update shows which entries can go.
 _JS_READER = "JavaScript expects `ref` elements of lists and maps to be nullable, as Java writes them"
 KNOWN_FAILURES = {
-    ("rust", "java", "tree"): "Rust orders a single `ref` field differently than Java reads it",
+    **{
+        ("rust", reader, "tree"): "Rust orders a single `ref` field differently than the JVM reads it"
+        for reader in ("java", "kotlin", "scala")
+    },
     ("csharp", "javascript", "order"): "C# marks all messages in lists and maps as `ref`, JavaScript expects an exact match",
     **{
         (writer, "javascript", part): _JS_READER
-        for writer in ("go", "rust", "python", "dart")
+        for writer in ("go", "rust", "python", "dart", "kotlin", "scala")
         for part in ("order", "tree")
     },
 }

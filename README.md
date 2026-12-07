@@ -16,13 +16,13 @@ replaces foryc's lexer and parser with an adapter that builds the same AST from
 the descriptors buf sends. Translator, validator and generators are foryc's
 code. The test suite checks that the plugin output is **byte-identical** to `foryc`
 on the same schema for all supported languages, except for the directory layout of
-JavaScript (see [below](#several-major-versions-side-by-side)) and three
+JavaScript (see [below](#several-major-versions-side-by-side)) and some
 [corrected foryc bugs](#things-to-know). CI also compiles the generated code of every
 language and exchanges messages between them.
 
 | | |
 |---|---|
-| Languages | Java, Python, Go, Rust, JavaScript/TypeScript, Dart, C# |
+| Languages | Java, Python, Go, Rust, JavaScript/TypeScript, Dart, C#, Kotlin, Scala 3 |
 | Input | proto3 (no proto2, no editions) |
 | fory-compiler | 1.7.8 (exact pin) |
 | Python | ≥ 3.10 |
@@ -89,7 +89,7 @@ uv run buf generate
 
 | Parameter | Values | |
 |---|---|---|
-| `lang` | `java`, `python`, `go`, `rust`, `javascript`, `dart`, `csharp` | required |
+| `lang` | `java`, `python`, `go`, `rust`, `javascript`, `dart`, `csharp`, `kotlin`, `scala` | required |
 | `go_module` | Go module path of `out` | like a `go.mod` in foryc's `--go_out`: strips the module prefix from `go_package` paths |
 | `go_nested_type_style` | `underscore` (default), `camelcase` | same as `foryc --go_nested_type_style` |
 | `require_evolving` | `true`, `false` (default) | fail if a generated message is not evolving (see below) |
@@ -176,7 +176,8 @@ foryc keeps the versions apart:
 
 Every language gets one Fory instance per package, with all of the package's types
 registered and compatible mode on (Java `<Package>ForyModule`, Python `_get_fory()`,
-Dart `<Package>ForyModule.getFory()`, …; C# has one per `.proto` file). The generated `toBytes`/`fromBytes`
+Dart `<Package>ForyModule.getFory()`, …; C# and Kotlin
+have one per `.proto` file). The generated `toBytes`/`fromBytes`
 (`to_bytes`/`from_bytes`) use it, so v1 and v2 never share an instance.
 
 The generated files do not collide either, so one `buf generate` run covers all
@@ -235,9 +236,9 @@ what a reader that has not been upgraded does with them (Fory 1.7.8):
 | Rust | **silently becomes the default value** | `Unknown` case |
 | C# | keeps the number | `Unknown` case |
 | C++ ¹ | error | error |
-| Swift, Kotlin, Scala ¹ | error | `Unknown` case |
+| Swift ¹, Kotlin ², Scala ² | error | `Unknown` case |
 
-¹ foryc target, not supported by this plugin; from the Fory source and generated
+¹ foryc target, not supported by this plugin. ¹ ² From the Fory source and generated
 code. The other rows were run with payloads written by Python.
 
 Exit status: 0 ok, 1 forbidden change or `--to` too low, 2 input error. A larger
@@ -279,6 +280,34 @@ mode sets `csharp_namespace` (`Acme.Orders.V1`).
 Tested with .NET 8. A message must not be named `S`: the generated code uses that name
 as an alias.
 
+## Kotlin and Scala
+
+`lang=kotlin` writes one file per type and a `<File>ForyModule` per `.proto` file, in the
+directory of the package (`(fory.file).kotlin_package`, otherwise the proto package).
+Nested types become top-level types: `Order.Line` is `OrderLine`. Fory's KSP processor
+generates the serializers:
+
+```kotlin
+plugins {
+    kotlin("jvm") version "2.3.20"                  // versions Fory 1.7.8 is built with
+    id("com.google.devtools.ksp") version "2.3.8"
+}
+dependencies {
+    implementation("org.apache.fory:fory-kotlin:1.7.8") // same release as fory-compiler
+    ksp("org.apache.fory:fory-kotlin-ksp:1.7.8")
+}
+```
+
+`lang=scala` writes Scala 3 code: one file per top-level type and one
+`<Package>ForyModule`, in the directory of the proto package.
+
+```scala
+libraryDependencies += "org.apache.fory" %% "fory-scala" % "1.7.8"
+```
+
+Both ignore `java_package`. Java, Kotlin and Scala code for the same schema can only
+share a classpath if the packages differ.
+
 ## Things to know
 
 - **Type references follow foryc's rules.** foryc resolves types without packages:
@@ -287,13 +316,14 @@ as an alias.
   - the same top-level type name in two imported packages;
   - a reference to a top-level type that is shadowed by a nested type of the same name.
 - **Several `.proto` files per package work** (e.g. one message per file). foryc
-  names the Python module, the Rust module, the Go file, the Dart library and Java's
-  `<Package>ForyModule` after the *package*, so with several files each one
-  overwrites the previous (Rust: path collision). For Java, Python, Go, Rust and Dart the
+  names the Python module, the Rust module, the Go file, the Dart library and the
+  `<Package>ForyModule` of Java and Scala after the *package*, so with several files each one
+  overwrites the previous (Rust: path collision). For Java, Scala, Python, Go, Rust and Dart the
   plugin therefore merges the files of a package before generating: the output is
   byte-identical to foryc on one hand-joined file. Error positions still point to
   the original file and line. The files of one package must set the same file
-  options (`evolving`, `java_package`, …). JavaScript and C# are generated per file.
+  options (`evolving`, `java_package`, …). JavaScript, C# and Kotlin are
+  generated per file.
 - **Diamond imports work.** If `a.proto` imports `b.proto` and `c.proto` and both
   import `d.proto`, foryc 1.7.8 sees `d`'s types twice and rejects them as
   duplicates. The plugin keeps one copy of each declaration.
@@ -304,6 +334,9 @@ as an alias.
     `ref`, so other languages could not read what Go wrote. They now get `ref=false`.
   - JavaScript: a message from another package without an explicit `id` was looked up
     under the wrong id ("uninitSerialize").
+  - Kotlin and Scala: `evolving = false` was ignored, so Dart could not read the message.
+  - Scala: only JVM languages could read a message with a `oneof`. It is now generated as
+    a `sealed trait` instead of an `enum`, with the same cases.
 - **Imports that only provide custom options are ignored.** That covers files that
   extend `google.protobuf.*Options` and whose types your fields don't use, such as
   protovalidate or `google/api/annotations.proto`. They may be proto2 or editions.
@@ -312,13 +345,13 @@ as an alias.
   `Any` map to Fory types. Others (e.g. wrappers) are rejected by foryc as unknown types.
 - **Known limits between languages** (Fory 1.7.8 runtimes):
   - JavaScript reads `repeated` and `map` fields with `ref = true` only from Java and
-    JavaScript, not from Go, Rust, Python or Dart.
-  - Java cannot read a message from Rust with a single message field that has
+    JavaScript (and C#), not from the other languages.
+  - Java, Kotlin and Scala cannot read a message from Rust with a single message field that has
     `ref` or `weak_ref` (`Tree parent = 1`).
   - JavaScript cannot read C# messages that have `repeated` or `map` fields of messages
     without `ref`: C# marks those elements as `ref` anyway.
-  - JavaScript and C# write an object that occurs twice as a reference, even in fields
-    without `ref`. Go and Rust cannot read that; use a new object each time.
+  - JavaScript, C#, Kotlin and Scala write an object that occurs twice as a reference,
+    even in fields without `ref`. Go and Rust cannot read that; use a new object each time.
   - JavaScript writes without reference tracking if no field of the file uses `ref`, and
     Java cannot read it. Set `MODEL_NEEDS_REF = true` in the generated file.
   - Dart's `toBytes()` does not track references, and Java cannot read it. Use

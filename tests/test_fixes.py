@@ -40,3 +40,18 @@ def test_javascript_refers_to_imported_types_by_their_own_id(tmp_path: Path) -> 
     referenced = set(re.findall(r"__foryRuntime\$Type\.struct\((\d+)\)", source))
     assert referenced
     assert referenced <= registered
+
+
+@pytest.mark.parametrize(("lang", "extension"), [("kotlin", "kt"), ("scala", "scala")])
+def test_kotlin_and_scala_keep_evolving_false(tmp_path: Path, lang: str, extension: str) -> None:
+    tree = helpers.run_buf(MULTI, lang, tmp_path)
+    assert "@ForyStruct(evolving = false)\n" in tree[f"demo/order/Iban.{extension}"]
+    assert "@ForyStruct\n" in tree[f"demo/order/Order.{extension}"]
+
+
+def test_scala_oneof_is_a_sealed_trait(tmp_path: Path) -> None:
+    order = helpers.run_buf(MULTI, "scala", tmp_path)["demo/order/Order.scala"]
+    assert "    sealed trait Payment derives ForySerializer\n\n    object Payment {\n" in order
+    assert "        final case class CardToken(value: String) extends Payment\n" in order
+    assert "final case class Iban(value: _root_.demo.order.Iban) extends Payment\n" in order
+    assert "        enum Kind {" in order  # proto enums stay enums

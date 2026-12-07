@@ -1,7 +1,8 @@
 name: Setup protoc-gen-fory toolchain
 description: >
   Installs uv, Python, buf and the project venv, plus the toolchains for the
-  requested target languages (rust, java, go, python, javascript, dart, csharp).
+  requested target languages (rust, java, go, python, javascript, dart, csharp,
+  kotlin, scala).
 
 inputs:
   languages:
@@ -32,14 +33,14 @@ runs:
       uses: dtolnay/rust-toolchain@stable
 
     - name: Install Java
-      if: contains(format(',{0},', inputs.languages), ',java,')
+      if: contains(format(',{0},', inputs.languages), ',java,') || contains(format(',{0},', inputs.languages), ',kotlin,') || contains(format(',{0},', inputs.languages), ',scala,')
       uses: actions/setup-java@v6
       with:
         distribution: temurin
         java-version: "21"
 
     - name: Install Gradle
-      if: contains(format(',{0},', inputs.languages), ',java,')
+      if: contains(format(',{0},', inputs.languages), ',java,') || contains(format(',{0},', inputs.languages), ',kotlin,') || contains(format(',{0},', inputs.languages), ',scala,')
       uses: gradle/actions/setup-gradle@v6
 
     - name: Install Go
