@@ -140,8 +140,31 @@ adds the import. Comments and strings are left alone.
 
 ## Several major versions side by side
 
-A common layout keeps each major version in its own package (`acme.orders.v1`,
-`acme.orders.v2`) with the same message names. foryc keeps them apart:
+Recommended layout: one package per major version, each with the full set of
+messages under the same names.
+
+```
+proto/acme/orders/
+├── v1/            # package acme.orders.v1, type ids 100–199
+│   ├── order.proto
+│   └── order_status.proto
+└── v2/            # package acme.orders.v2, type ids 200–299
+    ├── order.proto
+    └── order_status.proto
+```
+
+Inside `vN` you only add fields and types. For anything else:
+
+1. Copy `vN` to `vN+1`, with a new package name and new type ids, and make the change there.
+2. Publish both versions, each on its own topic or endpoint. Build the `vN` message
+   from the `vN+1` one, so old consumers keep working.
+3. Move the consumers over one by one.
+4. Delete `vN` when nobody reads it any more.
+
+[`fory-semver-check`](#semver-check) enforces this: step 1 is a minor release of the
+schema package, step 4 a major one.
+
+foryc keeps the versions apart:
 
 | Message has | Registered as |
 |---|---|
@@ -173,6 +196,50 @@ change" holds for the whole schema:
 ```yaml
 opt: [lang=java, require_evolving=true]
 ```
+
+## SemVer check
+
+`fory-semver-check` compares two versions of a schema and prints the bump the
+change needs. It treats packages as the major versions of the schema (see above):
+
+```bash
+buf build proto -o new.binpb
+buf build '.git#tag=v1.1.0,subdir=proto' -o old.binpb
+uv run fory-semver-check old.binpb new.binpb --from 1.1.0 --to 1.2.0
+```
+
+| Change | Bump |
+|---|---|
+| nothing Fory sees (comments, `reserved`, `deprecated`) | patch |
+| new package, message or enum; new field in an evolving message | minor |
+| package removed | major |
+| field, message, enum or enum value removed, renamed or renumbered | forbidden |
+| field type, `optional`/`repeated`, oneof or `(fory.field)` option changed | forbidden |
+| type id, `alias`, `namespace`, `evolving` or `use_record_for_java` changed | forbidden |
+| **new value in an existing enum, new case in an existing oneof** | forbidden |
+
+Forbidden means: not inside this package, add `vN+1`. Some of these changes would
+still decode (Fory converts `sint32` to `sint64`, for example), but they change the
+generated API.
+
+New enum values and oneof cases look harmless and pass `buf breaking`, but this is
+what a reader that has not been upgraded does with them (Fory 1.7.8):
+
+| Reader | Unknown enum value | Unknown oneof case |
+|---|---|---|
+| Java, Python, Dart | error | error |
+| JavaScript/TypeScript | error | passes the raw case through |
+| Go | keeps the number | error |
+| Rust | **silently becomes the default value** | `Unknown` case |
+| C# ¹ | keeps the number | `Unknown` case |
+| C++ ¹ ² | error | error |
+| Swift, Kotlin, Scala ¹ ² | error | `Unknown` case |
+
+¹ foryc target, not supported by this plugin. ² From the Fory source and generated
+code; the other rows were run with payloads written by Python.
+
+Exit status: 0 ok, 1 forbidden change or `--to` too low, 2 input error. A larger
+bump than needed is fine. Without `--from`/`--to` it only reports the bump.
 
 ## Dart
 
@@ -223,8 +290,8 @@ directory in `analysis_options.yaml` or run `dart analyze --no-fatal-warnings`.
   `Any` map to Fory types. Others (e.g. wrappers) are rejected by foryc as unknown types.
 - **foryc-only scalars** (`int8`, `int16`, `uint8`, `uint16`, `float16`) are not
   protobuf types and do not compile under buf.
-- `buf breaking` checks protobuf wire rules, not Fory's schema evolution. It is a
-  useful lower bound, but not a Fory compatibility check.
+- `buf breaking` checks protobuf wire rules, not Fory's schema evolution. Use it
+  together with [`fory-semver-check`](#semver-check).
 
 ## CI for your project
 
@@ -252,6 +319,7 @@ Layout:
 | `src/protoc_gen_fory/options.py` | descriptor options → foryc's option dict |
 | `src/protoc_gen_fory/generate.py` | runs foryc's compile pipeline on the adapted schemas |
 | `src/protoc_gen_fory/migrate.py` | `(fory).x` → `(fory.<level>).x` |
+| `src/protoc_gen_fory/semver_check.py` | `fory-semver-check` |
 | `tests/test_golden.py` | plugin output == foryc output, per fixture and language |
 | `tests/e2e/` | generated code against the Fory runtimes (compile + roundtrip) |
 

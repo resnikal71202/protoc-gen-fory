@@ -8,6 +8,18 @@ The version in `pyproject.toml` must have a section here (CI checks it).
 Every push to `main` releases that version, so the section needs a date
 instead of `Unreleased` by then; it becomes the GitHub release notes.
 
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- `fory-semver-check OLD.binpb NEW.binpb [--from X.Y.Z [--to X.Y.Z]]`: computes the
+  SemVer bump a schema change needs under Fory's rules and fails on changes that
+  break Fory readers inside a package. Unlike `buf breaking` it rejects new values
+  of an existing enum and new cases of an existing oneof: most generated readers
+  fail on them, and Rust silently reads an unknown enum value as the default.
+- README: recommended `v1`, `v2`, … package layout and how to move between majors.
+- Example workflow runs `fory-semver-check` on pull requests.
+
 ## [0.1.0] - 2026-12-06
 
 First release that installs without a pre-release flag. It contains everything

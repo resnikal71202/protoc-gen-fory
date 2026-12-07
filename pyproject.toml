@@ -1,6 +1,6 @@
 [project]
 name = "protoc-gen-fory"
-version = "0.1.0"
+version = "0.2.0"
 description = "buf / protoc plugin that generates Apache Fory code from .proto files"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -25,6 +25,7 @@ Repository = "https://github.com/resnikal71202/protoc-gen-fory"
 [project.scripts]
 protoc-gen-fory = "protoc_gen_fory.__main__:main"
 protoc-gen-fory-migrate = "protoc_gen_fory.migrate:main"
+fory-semver-check = "protoc_gen_fory.semver_check:main"
 
 [dependency-groups]
 dev = [
