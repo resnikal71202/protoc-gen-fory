@@ -37,7 +37,13 @@ jobs:
       - name: buf breaking
         if: github.event_name == 'pull_request'
         run: buf breaking --against ".git#branch=origin/${{ github.base_ref }}"
-        # Note: buf breaking checks protobuf wire rules, not Fory schema evolution.
+      # buf breaking checks protobuf's rules, fory-semver-check Fory's.
+      - name: Fory compatibility
+        if: github.event_name == 'pull_request'
+        run: |
+          buf build ".git#branch=origin/${{ github.base_ref }}" -o "$RUNNER_TEMP/old.binpb"
+          buf build -o "$RUNNER_TEMP/new.binpb"
+          uv run fory-semver-check "$RUNNER_TEMP/old.binpb" "$RUNNER_TEMP/new.binpb"
 
       - name: Generate (protoc-gen-fory found via the venv on PATH)
         run: uv run buf generate

@@ -5,7 +5,7 @@ package acme.shop.v1;
 import "fory/options.proto";
 import "google/protobuf/timestamp.proto";
 
-// Evolving schemas tolerate added and removed fields between versions.
+// Evolving: old readers skip added fields. Other changes go into acme.shop.v2.
 option (fory.file).evolving = true;
 
 // A product in the catalog.
