@@ -151,7 +151,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0 # upstream has no floating major tag
+      - uses: astral-sh/setup-uv@v10.4.2 # upstream has no floating major tag
       - name: Set build version
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -177,7 +177,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0 # upstream has no floating major tag
+      - uses: astral-sh/setup-uv@v10.4.2 # upstream has no floating major tag
       - id: v
         env:
           # PRs build the head branch.

@@ -38,7 +38,7 @@ jobs:
       prerelease: ${{ steps.exists.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0 # upstream has no floating major tag
+      - uses: astral-sh/setup-uv@v10.4.2 # upstream has no floating major tag
       - id: version
         run: echo "version=$(uv version --short)" | tee -a "$GITHUB_OUTPUT"
       - id: exists
@@ -80,7 +80,7 @@ jobs:
         with:
           name: dist-${{ needs.check.outputs.version }}
           path: dist/
-      - uses: astral-sh/setup-uv@v10.4.0 # upstream has no floating major tag
+      - uses: astral-sh/setup-uv@v10.4.2 # upstream has no floating major tag
       - run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/ dist/*
 
   bsr:
